@@ -100,7 +100,7 @@ const srv = http.createServer((q, r) => {
   }
   fs.readFile(HTML, 'utf8', (e, d) => {
     if (e) { r.writeHead(500); return r.end('HTML nao encontrado'); }
-    r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     r.end(d.replace('</head>', MOBILE_HEAD + '</head>'));
   });
 });

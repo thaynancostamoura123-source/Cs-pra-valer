@@ -1050,7 +1050,7 @@ function drawMenu(){panel('<h1>Bomba Tática</h1><p>5 contra 5 · lados trocam a
  +'<div class="row"><span>Começa como</span>'+opts('side',[['T','Terrorista'],['CT','Antiterrorista']],CFG.side)+'</div>'
  +(CAN_NET?'<div class="row"><span>Modo</span>'+opts('mode',[['solo','Solo (bots)'],['online','Online']],ONLINE?'online':'solo')+'</div>'
   +'<p style="font-size:12px;opacity:.7;margin:2px 0 8px">'+(ONLINE?'Online: todos que abrirem este link entram na mesma partida.':'Solo: você contra os bots, sem internet.')+'</p>':'')
-  +settingsHtml()+'<button type="button" class="go" data-a="start">Jogar</button>'+CONTROLS);}
+  +settingsHtml()+'<button type="button" class="go" data-a="start">Jogar</button>'+CONTROLS+'<p style="font-size:11px;opacity:.6;margin-top:8px">Versão 6 · mapa novo no Solo e no Online</p>');}
 function drawPause(note){panel('<h1>Pausa</h1><p>'+(note||'Placar '+G.ps+' – '+G.es+' · Rodada '+G.n+'/24')+'</p>'
  +'<button type="button" class="go" data-a="resume">Continuar</button>'+settingsHtml()
  +'<button type="button" data-a="restart">Reiniciar partida</button><button type="button" data-a="menu">Menu principal</button>'+CONTROLS);}
