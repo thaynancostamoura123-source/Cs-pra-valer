@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bomba Tática – Etapa 9 (soldados 3D)</title>
+<title>Bomba Tática 3D</title>
 <style>
 :root{--bg:#0f1115;--fg:#f2f2f2;--ov:rgba(10,12,16,.78);--hint:rgba(255,255,255,.75);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0f1115;--fg:#f2f2f2;--ov:rgba(10,12,16,.78)}}
@@ -381,16 +381,17 @@ function explode(){B.s='exploded';endT=6;if(B.m){scene.remove(B.m);B.m=null;}
 function bombUpdate(dt){
  const alive=P.hp>0,use=(keys.KeyE||useH)&&alive;
  if(msgT>0){msgT-=dt;if(msgT<=0)msgEl.style.opacity=0;}
- if(B.s==='planted'){B.t-=dt;nb-=dt;if(B.t<=10&&!B.w10){B.w10=true;voice('Ten seconds');}if(nb<=0){const d=Math.hypot(P.x-B.x,P.z-B.z);beep(B.t<5?1500:1000,0.08,'square',0.28*Math.max(0.15,1-d/70));B.l.visible=!B.l.visible;nb=Math.max(0.12,B.t/40*0.9+0.08);}if(B.t<=0)explode();}
+ if(B.s==='planted'){B.t-=dt;nb-=dt;if(B.t<=10&&!B.w10){B.w10=true;voice('Ten seconds');}if(nb<=0){const d=Math.hypot(P.x-B.x,P.z-B.z);beep(B.t<5?1500:1000,0.08,'square',0.28*Math.max(0.15,1-d/70));B.l.visible=!B.l.visible;nb=Math.max(0.12,B.t/40*0.9+0.08);}if(B.t<=0){if(ONLINE)B.t=0;else explode();}}
  
  if(bm){bm.t+=dt;bm.o.scale.setScalar(1+bm.t*33);bm.o.material.opacity=Math.max(0,0.8-bm.t*0.65);if(bm.t>1.3){scene.remove(bm.o);bm=null;}}
  if(!alive&&!dead){dead=true;msg('Você morreu',2);}
  let need=0,pr='';
  if(alive){
-  if(!ONLINE&&role==='T'&&G.phase==='live'&&B.s==='idle'&&P.ground&&siteAt()){need=3;pr='Segure E / Usar para plantar';}
+  if(!G.wait&&role==='T'&&G.phase==='live'&&B.s==='idle'&&P.ground&&siteAt()){need=3;pr='Segure E / Usar para plantar';}
   else if(role==='CT'&&B.s==='planted'&&Math.hypot(P.x-B.x,P.z-B.z)<3){need=kit?5:10;pr='Segure E / Usar para desarmar';}
  }
- if(need&&use){prog+=dt;if(prog>=need){prog=0;if(role==='T')plant(siteAt());else{B.s='defused';B.l.visible=false;addMoney(300);endRound('CT','Bomba desarmada (+$300)! Antiterroristas vencem');beep(800,0.15,'sine',0.3,1200);}}}else prog=0;
+ if(ONLINE){const u=!!(need&&use);if(u!==useSent&&ws&&ws.readyState===1){useSent=u;ws.send(JSON.stringify({t:'use',on:u,kit:kit}));}}
+ if(need&&use){prog+=dt;if(prog>=need&&ONLINE)prog=need;else if(prog>=need){prog=0;if(role==='T')plant(siteAt());else{B.s='defused';B.l.visible=false;addMoney(300);endRound('CT','Bomba desarmada (+$300)! Antiterroristas vencem');beep(800,0.15,'sine',0.3,1200);}}}else prog=0;
  prEl.style.display=need?'block':'none';prEl.textContent=pr;
  document.getElementById('bu').classList.toggle('show',need>0);if(!need)useH=false;
  barEl.style.display=(need&&prog>0)?'block':'none';barF.style.width=(need?Math.min(100,prog/need*100):0)+'%';
@@ -419,7 +420,7 @@ function buy(i){if(!shopOpen)return;const it=SHOP[i];if(!it)return;
  if(money<it.p){msg('Dinheiro insuficiente',1.5);beep(200,0.15,'square',0.15);return;}
  money-=it.p;
  if(it.w){owned[it.w===2?3:2]=false;owned[it.w]=true;ammo[it.w]=W[it.w].mag;res[it.w]=W[it.w].res;if(!owned[cur])cur=-1;equip(it.w);}
- else if(it.a)P.arm=100;
+ else if(it.a){P.arm=100;if(ONLINE&&ws&&ws.readyState===1)ws.send(JSON.stringify({t:'buy',a:1}));}
  else if(it.g)gr[it.g]++;
  else if(it.k)kit=true;
  beep(1000,0.08,'square',0.15);drawShop();}
@@ -657,7 +658,7 @@ function botUpdate(dt){
  if(P.hp>0)return;
  const mate=dums.find(function(d){return !d.dead&&d.tm===role;});
  // rodada decidida e seu time fora: os inimigos continuam andando até a próxima
- if(!mate&&G.phase==='end')dums.forEach(function(d){if(!d.dead)stroll(d,dt);});
+ if(!mate&&G.phase==='end'&&!ONLINE)dums.forEach(function(d){if(!d.dead)stroll(d,dt);});
  spec=mate||dums.find(function(d){return !d.dead&&d.tm!==role;})||null;
  if(spec){cam.position.set(spec.g.position.x,spec.g.position.y+1.6,spec.g.position.z);cam.rotation.set(0,spec.yaw,0);}}
 window.addEventListener('keydown',function(e){if(!playing||e.repeat)return;if(e.code==='KeyN')nextDiff();});
@@ -801,14 +802,19 @@ function step(dt){
 }
 
 // ===== Etapa 11a: multiplayer (WebSocket) =====
-let ws=null,myId=0,sendT=0,myHp=100;const peers={};
+let ws=null,myId=0,sendT=0,myHp=100,SPI=-1,useSent=false;const peers={};
 let netWant=false;
 function netConnect(){netWant=true;if(ws)return;
  let sock;try{sock=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);}catch(e){setTimeout(function(){if(netWant&&!ws)netConnect();},2000);return;}
  ws=sock;
  sock.onmessage=function(e){const m=JSON.parse(e.data);
-  if(m.t==='welcome'){for(const k in peers)delete peers[k];myId=m.id;role=m.team;dums.forEach(function(d){scene.remove(d.g);});dums.length=0;tparts.length=0;G.phase='live';G.t=3599;G.n=1;spawnP();msg('Online · você é '+(role==='T'?'Terrorista':'Antiterrorista'),4);}
-  else if(m.t==='snap')netSnap(m.p);
+  if(m.t==='welcome'){for(const k in peers)delete peers[k];myId=m.id;role=m.team;dums.forEach(function(d){scene.remove(d.g);});dums.length=0;tparts.length=0;clearBomb();clearNades();clearFx();SPI=m.sp;netG(m.g);spawnP();P.hp=m.hp;myHp=m.hp;dead=m.hp<=0;msg('Online · você é '+(role==='T'?'Terrorista':'Antiterrorista')+(G.wait?' · aguardando outro jogador':''),4);}
+  else if(m.t==='round')netRound(m);
+  else if(m.t==='plant')netPlant(m.site,m.x,m.y,m.z,m.bt,m.by);
+  else if(m.t==='defuse'){B.s='defused';if(B.l)B.l.visible=false;beep(800,0.15,'sine',0.3,1200);if(m.by===myId)addMoney(300);}
+  else if(m.t==='boom')netBoom();
+  else if(m.t==='end')netEnd(m);
+  else if(m.t==='snap'){netSnap(m.p);netG(m.g);}
   else if(m.t==='kill'){const o=function(i){return i===myId?ME:peers[i];};if(o(m.vic))feed(o(m.by),o(m.vic),m.w,m.hs);}
   else if(m.t==='respawn'){spawnP();W.forEach(function(w,i){ammo[i]=w.mag||0;res[i]=w.res||0;});dead=false;}};
  sock.onerror=function(){};
@@ -822,6 +828,38 @@ function netSnap(list){const seen={};
   d.name=p.n;d.tx=p.x;d.ty=p.y;d.tz=p.z;d.yaw=p.yaw;d.hp=p.hp;
   if(p.hp<=0&&!d.dead){d.dead=true;d.g.rotation.x=-1.45;}else if(p.hp>0&&d.dead){d.dead=false;d.g.rotation.x=0;}});
  for(const id in peers)if(!seen[id]){const d=peers[id];scene.remove(d.g);dums.splice(dums.indexOf(d),1);for(let i=tparts.length-1;i>=0;i--)if(tparts[i].userData.d===d)tparts.splice(i,1);delete peers[id];}}
+
+// ===== Modo bomba online: o servidor decide fase, relógio, bomba e placar; aqui só espelhamos =====
+function netG(g){if(!g)return;
+ const o=role==='T'?'CT':'T';G.n=g.n;G.ps=g.s[role]|0;G.es=g.s[o]|0;G.t=g.t;
+ if(g.ph==='wait'){G.phase='live';G.wait=true;}else{G.phase=g.ph;G.wait=false;}
+ if(g.b.s==='planted'){if(B.s!=='planted')netPlant(g.b.site,g.b.x,g.b.y,g.b.z,g.b.t,0);else B.t=g.b.t;}}
+function netRound(m){const lost=P.hp<=0&&m.ph!=='wait',prev=role;
+ role=m.team;SPI=m.sp;clearBomb();clearNades();clearFx();useSent=false;useH=false;
+ if(m.full)resetEco();else if(lost)loseGear();
+ if(m.swap&&role==='T')kit=false;
+ spawnP();myHp=100;W.forEach(function(w,i){ammo[i]=w.mag||0;res[i]=w.res||0;});dead=false;
+ if(!owned[cur]){cur=-1;equip(1);}
+ netG(m.g);
+ let t;
+ if(m.ph==='wait')t='Aguardando outro jogador para começar…';
+ else t='Rodada '+m.g.n+' · '+(document.body.classList.contains('touch')?'toque em Loja':'aperte B para a loja');
+ if(m.swap||prev!==role)t='Agora você é '+(role==='T'?'Terrorista':'Antiterrorista')+' · '+t;
+ msg(t,5);}
+function netPlant(site,x,y,z,bt,by){plant({n:site},x,z,true,y);B.t=bt;
+ if(by&&by===myId){addMoney(300);msg('Bomba plantada no site '+site+' · +$300',3);}}
+function netBoom(){B.s='exploded';if(B.m){scene.remove(B.m);B.m=null;}
+ const o=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshBasicMaterial({color:0xff8a2a,transparent:true,opacity:0.8}));
+ o.position.set(B.x,(B.y||0)+1,B.z);scene.add(o);bm={o:o,t:0};
+ noise(1.2,0.8,700);beep(60,0.9,'sawtooth',0.5,25);
+ boomEl.style.transition='none';boomEl.style.opacity=0.9;void boomEl.offsetWidth;boomEl.style.transition='opacity 1.2s';boomEl.style.opacity=0;}
+function netEnd(m){const w=m.w,o=role==='T'?'CT':'T';G.ps=m.s[role]|0;G.es=m.s[o]|0;
+ voice(w==='T'?'Terrorists win':(m.why==='defuse'?'Bomb has been defused. Counter-Terrorists win':'Counter-Terrorists win'));
+ let rew;if(w===role){rew=3250;G.ls=Math.max(0,G.ls-1);}else{rew=1400+500*G.ls;G.ls=Math.min(4,G.ls+1);}addMoney(rew);
+ const why={bomb:'Bomba explodiu! Terroristas vencem',defuse:'Bomba desarmada! Antiterroristas vencem',time:'Tempo esgotado · Antiterroristas vencem',
+  elim:w==='T'?'Antiterroristas eliminados · Terroristas vencem':'Terroristas eliminados · Antiterroristas vencem'}[m.why]||'Fim da rodada';
+ msg(why+' · '+(w===role?'Ponto seu':'Ponto do inimigo')+' · +$'+rew,5);
+ if(m.over){const a=G.ps,b=G.es;msg((a>b?'VITÓRIA! Você venceu a partida ':a<b?'DERROTA · ':'EMPATE · ')+a+'–'+b+' · nova partida já já',8);}}
 function netHit(d,part){if(ws&&ws.readyState===1)ws.send(JSON.stringify({t:'hit',to:d.id,part:part,w:cur}));}
 function netTick(dt){
  dums.forEach(function(d){if(!d.net||d.tx===undefined)return;const k=Math.min(1,12*dt);d.g.position.x+=(d.tx-d.g.position.x)*k;d.g.position.y+=(d.ty-d.g.position.y)*k;d.g.position.z+=(d.tz-d.g.position.z)*k;d.g.rotation.y=d.yaw;});
@@ -866,7 +904,7 @@ function hudTick(dt){
  $('sl').className='box '+role.toLowerCase();$('sr').className='box '+foe.toLowerCase();
  const planted=B.s==='planted';
  put('time',planted?'💣 '+fmt(B.t):fmt(G.t));
- put('rinfo',(G.phase==='buy'?'COMPRA':G.phase==='end'?'FIM':'Rodada')+' '+G.n+'/24 · '+DF[diff].n);
+ put('rinfo',(G.wait?'AGUARDANDO':G.phase==='buy'?'COMPRA':G.phase==='end'?'FIM':'Rodada')+' '+G.n+'/24 · '+(ONLINE?'Online':DF[diff].n));
  $('clk').classList.toggle('bomb',planted);
  // mira: abre conforme a dispersão da arma
  const showCross=live&&!(w.zoom)||(live&&w.zoom&&scoped);
@@ -939,7 +977,7 @@ function useMap(){if(MAP||!MAPP)return;MAP=MAPP;
  scene.add(MAP.grp);walls.length=0;solids.length=0;MAP.chunks.forEach(function(m){solids.push(m);});
  const g=radBg.getContext('2d'),im=new Image();im.onload=function(){g.clearRect(0,0,336,336);g.fillStyle='rgba(14,18,22,.85)';g.fillRect(0,0,336,336);g.drawImage(im,0,0);
   g.font='bold 30px system-ui';g.textAlign='center';g.textBaseline='middle';MAP.J.sites.forEach(function(b){g.fillStyle='rgba(255,204,0,.28)';g.fillRect(rX(b.x0),rX(b.z0),(b.x1-b.x0)*RS,(b.z1-b.z0)*RS);g.fillStyle='#ffcc00';g.fillText(b.n,rX((b.x0+b.x1)/2),rX((b.z0+b.z1)/2));});};im.src='radar.png';}
-function mapSpawn(){const L=MAP.J[role==='T'?'T':'CT'],s=L[ONLINE?Math.floor(Math.random()*L.length):0];P.x=s[0];P.y=s[1]+0.05;P.z=s[2];P.yaw=s[3];P.ground=false;}
+function mapSpawn(){const L=MAP.J[role==='T'?'T':'CT'],s=L[ONLINE?(SPI>=0?SPI%L.length:Math.floor(Math.random()*L.length)):0];P.x=s[0];P.y=s[1]+0.05;P.z=s[2];P.yaw=s[3];P.ground=false;}
 function mapMove(dt,cr){const M=MAP,ST=0.46;
  let du=!!cr;if(!du&&M.solid(P.x,P.y,P.z)&&!M.solid(P.x,P.y,P.z,true))du=true;   // teto baixo: continua agachado
  P.duck=du;const S=function(x,y,z){return M.solid(x,y,z,du);};
@@ -1049,8 +1087,8 @@ function setScreen(s){screen=s;playing=s==='play';ov.classList.toggle('menu',s==
 function drawMenu(){panel('<h1>Bomba Tática</h1><p>5 contra 5 · lados trocam a cada 2 rodadas · vence quem fizer 13</p>'
  +'<div class="row"><span>Começa como</span>'+opts('side',[['T','Terrorista'],['CT','Antiterrorista']],CFG.side)+'</div>'
  +(CAN_NET?'<div class="row"><span>Modo</span>'+opts('mode',[['solo','Solo (bots)'],['online','Online']],ONLINE?'online':'solo')+'</div>'
-  +'<p style="font-size:12px;opacity:.7;margin:2px 0 8px">'+(ONLINE?'Online: todos que abrirem este link entram na mesma partida.':'Solo: você contra os bots, sem internet.')+'</p>':'')
-  +settingsHtml()+'<button type="button" class="go" data-a="start">Jogar</button>'+CONTROLS+'<p style="font-size:11px;opacity:.6;margin-top:8px">Versão 6 · mapa novo no Solo e no Online</p>');}
+  +'<p style="font-size:12px;opacity:.7;margin:2px 0 8px">'+(ONLINE?'Online: modo bomba — todos que abrirem este link entram na mesma partida (mínimo 2 jogadores).':'Solo: você contra os bots, sem internet.')+'</p>':'')
+  +settingsHtml()+'<button type="button" class="go" data-a="start">Jogar</button>'+CONTROLS+'<p style="font-size:11px;opacity:.6;margin-top:8px">Versão 7 · modo bomba no Online</p>');}
 function drawPause(note){panel('<h1>Pausa</h1><p>'+(note||'Placar '+G.ps+' – '+G.es+' · Rodada '+G.n+'/24')+'</p>'
  +'<button type="button" class="go" data-a="resume">Continuar</button>'+settingsHtml()
  +'<button type="button" data-a="restart">Reiniciar partida</button><button type="button" data-a="menu">Menu principal</button>'+CONTROLS);}
@@ -1090,7 +1128,7 @@ document.addEventListener('pointerlockerror',function(){
 function startMatch(){
  if(!CAN_NET)mapErro('O mapa novo só aparece rodando pelo servidor (node server.js ou o link do Render), não abrindo o HTML direto.');
  if(CAN_NET&&!MAP){msg('Carregando mapa...',30);loadMap().then(function(){useMap();if(!ONLINE)placeBots();spawnP();msg('Mapa carregado',2);}).catch(function(e){console.error(e);mapErro('Mapa não carregou: '+e.message);msg('',0.1);});}
-initAudio();role=CFG.side;diff=CFG.diff;newMatch();if(ONLINE){G.phase='live';G.t=3599;G.n=1;}setScreen('starting');drawPause('Clique em Continuar para entrar na partida');enterGame();if(ONLINE)netConnect();}
+initAudio();role=CFG.side;diff=CFG.diff;newMatch();if(ONLINE){G.phase='live';G.wait=true;G.t=0;G.n=1;}setScreen('starting');drawPause('Clique em Continuar para entrar na partida');enterGame();if(ONLINE)netConnect();}
 ov.addEventListener('click',function(e){
  const b=e.target.closest&&e.target.closest('button');if(!b)return;
  const set=b.getAttribute('data-set'),a=b.getAttribute('data-a');
