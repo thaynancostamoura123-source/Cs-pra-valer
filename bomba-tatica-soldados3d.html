@@ -145,6 +145,27 @@ caption{font-weight:700;text-align:left;padding:4px 8px}
 #lobby .go{width:100%;margin-top:12px;padding:13px;border:0;border-radius:10px;background:#2e9e4f;color:#fff;font:700 17px system-ui;cursor:pointer}#lobby .go.rd{background:#6b6b6b}#lobby .go:disabled{opacity:.4}
 #lobby .sec{width:100%;margin-top:8px;padding:9px;border:0;border-radius:8px;background:#30363d;color:#fff;font:600 14px system-ui}#lobby .dica{text-align:center;font-size:13px;opacity:.8;margin:8px 0 0}
 #lobby .lbb{margin-top:10px;padding:8px;background:#0d1117;border-radius:8px;font-size:13px}#lobby .lbb div{display:flex;gap:6px;margin-top:6px}#lobby .lbb button{flex:1;padding:8px 4px;border:2px solid transparent;border-radius:7px;background:#30363d;color:#fff;font:600 13px system-ui}#lobby .lbb button.on{border-color:#ffcc00;background:#3d3a20}
+#lobby{position:fixed;inset:0;z-index:99990;font-family:system-ui,sans-serif;color:#fff;background:radial-gradient(ellipse at 50% 35%,#4a5a9a 0%,#2a2f5c 45%,#120f24 100%);overflow:hidden}
+#lobby #lbc{position:absolute;inset:0;width:100%;height:100%}#lobby #lbtags{position:absolute;inset:0;pointer-events:none}
+#lobby .tag{position:absolute;transform:translate(-50%,-100%);display:flex;align-items:center;gap:6px;background:rgba(10,14,30,.72);padding:4px 9px;border-radius:8px;font:600 13px system-ui;white-space:nowrap;pointer-events:auto}
+#lobby .tag.me{background:rgba(20,120,140,.85);font-size:14px}#lobby .tag i{font-style:normal;font-size:12px}#lobby .tag button{border:0;background:#b3261e;color:#fff;border-radius:6px;width:22px;height:22px;font:700 14px system-ui;padding:0}
+#lobby .plus{position:absolute;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:rgba(255,255,255,.14);color:#fff;font:700 26px system-ui;line-height:1;pointer-events:auto;box-shadow:0 0 14px rgba(120,220,255,.5)}
+#lobby .lbtop{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:8px;align-items:center}#lobby .lbtop b{font-size:15px;letter-spacing:1px;margin-right:auto;text-shadow:0 2px 6px #000}
+#lobby .pill{border:0;border-radius:20px;padding:7px 12px;background:rgba(10,14,30,.7);color:#fff;font:600 13px system-ui}
+#lobby .lben{position:absolute;top:52px;right:12px;width:200px;background:rgba(10,14,30,.7);border-radius:10px;padding:8px;font-size:13px}#lobby .lben .h{font-weight:800;font-size:12px;margin-bottom:4px}
+#lobby .lben .r{display:flex;justify-content:space-between;align-items:center;padding:3px 0}#lobby .lben .vz{opacity:.5}#lobby .lben .r button{border:0;background:#b3261e;color:#fff;border-radius:6px;width:22px;height:22px;padding:0}
+#lobby .addb{width:100%;margin-top:6px;border:1px dashed rgba(255,255,255,.6);background:transparent;color:#fff;border-radius:8px;padding:6px;font:600 13px system-ui}
+#lobby .lbcard{position:absolute;left:14px;bottom:14px;width:230px;background:linear-gradient(#3a4566,#252c45);border-radius:10px;padding:12px;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+#lobby .lbcard .md{font:900 italic 20px system-ui;text-align:center}#lobby .lbcard .sb{font-size:12px;text-align:center;margin:6px 0 10px;opacity:.95}
+#lobby .jogar{width:100%;padding:13px;border:0;border-radius:6px;background:#ffe14d;color:#111;font:900 22px system-ui;letter-spacing:1px;box-shadow:0 4px 0 #b39a1c}#lobby .jogar.rd{background:#6fdc6f;box-shadow:0 4px 0 #3c8f3c}
+#lobby .dc{font-size:12px;text-align:center;margin-top:8px;opacity:.85}
+#lobby .lbpan{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,420px);max-height:90vh;overflow:auto;background:#161b2e;border:1px solid #3a4566;border-radius:14px;padding:14px;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+#lobby .lbpan h3{margin:0 0 10px;font-size:18px}#lobby .lbpan .x{position:absolute;top:8px;right:8px;border:0;background:#30363d;color:#fff;border-radius:8px;width:32px;height:32px;font:700 18px system-ui}
+#lobby .lbpan .lbl{font-size:12px;opacity:.8;margin:8px 0 4px}#lobby .row2,#lobby .row3{display:flex;gap:6px}#lobby .row2 button,#lobby .row3 button{flex:1;padding:10px 4px;border:3px solid transparent;border-radius:8px;background:#30363d;color:#fff;font:700 13px system-ui}
+#lobby .tmb.t{background:#8a5a12}#lobby .tmb.ct{background:#1f4f8a}#lobby .row2 .on,#lobby .row3 .on{border-color:#fff}#lobby .row3 button:disabled{opacity:.6}
+#lobby .lbpan .go{width:100%;margin-top:14px;padding:13px;border:0;border-radius:8px;background:#ffe14d;color:#111;font:900 17px system-ui}#lobby .lbpan .go.rd{background:#6b6b6b;color:#fff}#lobby .lbpan .go:disabled{opacity:.4}
+#lobby .lbmenu{position:absolute;flex-direction:column;gap:6px;background:#161b2e;border:1px solid #3a4566;border-radius:10px;padding:8px;width:180px;z-index:2}#lobby .lbmenu button{border:0;border-radius:8px;padding:10px;background:#30363d;color:#fff;font:600 14px system-ui;text-align:left}
+@media (max-height:430px){#lobby .lbcard{width:200px;padding:9px}#lobby .lbcard .md{font-size:17px}#lobby .jogar{padding:9px;font-size:19px}#lobby .lben{width:170px;top:46px}}
 </style>
 </head>
 <body>
@@ -821,7 +842,7 @@ function netConnect(){netWant=true;if(ws)return;
  sock.onmessage=function(e){const m=JSON.parse(e.data);
   if(m.t==='welcome'&&CFG.name)ws.send(JSON.stringify({t:'name',n:CFG.name}));
   if(m.t==='welcome'){for(const k in peers)delete peers[k];myId=m.id;role=m.team;dums.forEach(function(d){scene.remove(d.g);});dums.length=0;tparts.length=0;clearBomb();clearNades();clearFx();SPI=m.sp;netG(m.g);spawnP();P.hp=m.hp;myHp=m.hp;dead=m.hp<=0;msg('Online · você é '+(role==='T'?'Terrorista':'Antiterrorista')+(G.wait?' · aguardando outro jogador':''),4);}
-  else if(m.t==='lobby'){LOBBY=m;if(m.p.some(function(x){return x.id===myId;}))role=(m.p.find(function(x){return x.id===myId;})).tm;lobDraw();lobShow();}
+  else if(m.t==='lobby'){LOBBY=m;if(m.p.some(function(x){return x.id===myId;}))role=(m.p.find(function(x){return x.id===myId;})).tm;lobShow();lobDraw();}
   else if(m.t==='tolobby'){clearBomb();clearNades();clearFx();netG(m.g);spawnP();P.hp=100;myHp=100;dead=false;msg('Partida encerrada · de volta ao lobby',4);}
   else if(m.t==='bs'){const d=peers[m.id];if(d){const f=new THREE.Vector3(d.g.position.x,d.g.position.y+1.3,d.g.position.z);tracer(f,new THREE.Vector3(m.x,m.y,m.z));noise(0.08,Math.max(0.03,0.3*(1-Math.hypot(P.x-f.x,P.z-f.z)/100)),2400);}}
   else if(m.t==='round')netRound(m);
@@ -844,36 +865,83 @@ function netSnap(list){const seen={};
   if(p.hp<=0&&!d.dead){d.dead=true;d.g.rotation.x=-1.45;}else if(p.hp>0&&d.dead){d.dead=false;d.g.rotation.x=0;}});
  for(const id in peers)if(!seen[id]){const d=peers[id];scene.remove(d.g);dums.splice(dums.indexOf(d),1);for(let i=tparts.length-1;i>=0;i--)if(tparts[i].userData.d===d)tparts.splice(i,1);delete peers[id];}}
 
-// ===== Lobby (online): nome, time, pronto; o dono da sala inicia =====
-let LOBBY=null,lobNameT=0;
+// ===== Lobby (online) estilo "tela de jogar": personagens nos pedestais, (+) para bot/amigo, JOGAR abre a partida =====
+let LOBBY=null,lobR=null,lobS=null,lobC=null,lobT=0,lobRaf=0;const lobM={};
+const SLOTS=[[0,0],[-1.75,-0.7],[1.75,-0.7],[-3.4,-1.5],[3.4,-1.5]],TCOR={T:'#e0a030',CT:'#4a8fe0'},TNOME={T:'Terroristas',CT:'Antiterroristas'},BDN=['Fácil','Médio','Difícil'];
 const lobEl=document.createElement('div');lobEl.id='lobby';lobEl.style.display='none';
-lobEl.innerHTML='<div class="lb"><h2>Lobby</h2><label class="lbn">Seu nome<input id="lbn" maxlength="16" autocomplete="off"></label><div id="lbd"></div><button type="button" data-l="sair" class="sec">Sair</button></div>';
+lobEl.innerHTML='<canvas id="lbc"></canvas><div id="lbtags"></div>'
+ +'<div class="lbtop"><b>BOMBA TÁTICA 3D</b><button type="button" data-l="nome" class="pill">✎ <span id="lbnm"></span></button><button type="button" data-l="sair" class="pill">Sair</button></div>'
+ +'<div class="lben" id="lben"></div>'
+ +'<div class="lbcard"><div class="md">MODO BOMBA</div><div class="sb" id="lbsub"></div><button type="button" data-l="jogar" class="jogar" id="lbjog">JOGAR</button><div class="dc" id="lbdc"></div></div>'
+ +'<div class="lbpan" id="lbpan" style="display:none"></div><div class="lbmenu" id="lbmenu" style="display:none"></div>';
 document.body.appendChild(lobEl);
-const lbn=lobEl.querySelector('#lbn');lbn.value=CFG.name||'';
-['keydown','keyup','keypress'].forEach(function(k){lbn.addEventListener(k,function(e){e.stopPropagation();});});
-lbn.addEventListener('input',function(){clearTimeout(lobNameT);lobNameT=setTimeout(function(){const n=lbn.value.trim();if(!n)return;CFG.name=n;saveCfg();lobSend({t:'name',n:n});},400);});
 function lobSend(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));}
 function lobEsc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
-function lobShow(){const on=ONLINE&&G.sph==='lobby'&&!!LOBBY;if((lobEl.style.display!=='none')!==on){lobEl.style.display=on?'flex':'none';if(on&&document.pointerLockElement&&document.exitPointerLock)document.exitPointerLock();}}
-function lobDraw(){if(!LOBBY)return;const L=LOBBY,me=L.p.find(function(x){return x.id===myId;})||{},host=L.host===myId;
- if(!lbn.value&&me.n&&document.activeElement!==lbn)lbn.value=me.n;
- const col=function(tm){return L.p.filter(function(x){return x.tm===tm;}).map(function(x){return '<li><span>'+(x.id===L.host?'👑 ':'')+lobEsc(x.n)+(x.id===myId?' <i>(você)</i>':'')+'</span><b>'+(x.id===L.host?'Dono':x.rd?'✅ Pronto':'⏳')+'</b></li>';}).join('')||'<li class="vz">ninguém ainda</li>';};
- const nT=L.p.filter(function(x){return x.tm==='T';}).length,nC=L.p.length-nT;
- const allRd=L.p.every(function(x){return x.id===L.host||x.rd;});let dica;
- if(L.ok)dica=host?'Tudo certo! Pode iniciar':'Todos prontos · esperando o dono iniciar';else if(!allRd)dica='Esperando todos marcarem Pronto';
- else if(L.p.length<2)dica='Esperando mais jogadores… ou ligue os bots';else dica='Precisa ter 1 jogador em cada time (ou ligue os bots)';
- const BN=[[0,'Sem bots'],[2,'2v2'],[3,'3v3'],[5,'5v5']],BD=['Fácil','Médio','Difícil'];
- const bots=!L.nav?'':(host?'<div class="lbb"><span>Bots completam os times</span><div>'+BN.map(function(o){return '<button type="button" data-l="bn:'+o[0]+'" class="'+(L.bn===o[0]?'on':'')+'">'+o[1]+'</button>';}).join('')+'</div>'
-   +(L.bn?'<div>'+BD.map(function(n,i){return '<button type="button" data-l="bd:'+i+'" class="'+(L.bd===i?'on':'')+'">'+n+'</button>';}).join('')+'</div>':'')+'</div>'
-  :'<p class="dica">'+(L.bn?'Bots: completar até '+L.bn+'v'+L.bn+' · '+BD[L.bd]:'Sem bots')+'</p>');
- lobEl.querySelector('#lbd').innerHTML='<div class="lbt"><div class="t"><button type="button" data-l="T" class="'+(me.tm==='T'?'on':'')+'">Terroristas ('+nT+')</button><ul>'+col('T')+'</ul></div>'
-  +'<div class="ct"><button type="button" data-l="CT" class="'+(me.tm==='CT'?'on':'')+'">Antiterroristas ('+nC+')</button><ul>'+col('CT')+'</ul></div></div>'
-  +bots+(host?'<button type="button" data-l="start" class="go"'+(L.ok?'':' disabled')+'>Iniciar partida</button>'
-   :'<button type="button" data-l="ready" class="go'+(me.rd?' rd':'')+'">'+(me.rd?'Cancelar pronto':'Estou pronto')+'</button>')
-  +'<p class="dica">'+dica+'</p>';}
-lobEl.addEventListener('click',function(e){const b=e.target.closest('[data-l]');if(!b||b.disabled)return;const a=b.getAttribute('data-l'),me=LOBBY&&LOBBY.p.find(function(x){return x.id===myId;});
- if(a.indexOf('bn:')===0)lobSend({t:'bots',n:+a.slice(3),d:LOBBY.bd});else if(a.indexOf('bd:')===0)lobSend({t:'bots',n:LOBBY.bn,d:+a.slice(3)});
- else if(a==='T'||a==='CT'){lobSend({t:'team',tm:a});role=a;}else if(a==='ready')lobSend({t:'ready',on:!(me&&me.rd)});else if(a==='start')lobSend({t:'start'});else if(a==='sair')location.reload();});
+function lobMe(){return LOBBY&&LOBBY.p.find(function(x){return x.id===myId;});}
+function lobShow(){const on=ONLINE&&G.sph==='lobby'&&!!LOBBY;if((lobEl.style.display!=='none')!==on){lobEl.style.display=on?'block':'none';
+ if(on){if(document.pointerLockElement&&document.exitPointerLock)document.exitPointerLock();lob3D();cancelAnimationFrame(lobRaf);lobRaf=requestAnimationFrame(lobLoop);}else{cancelAnimationFrame(lobRaf);lobEl.querySelector('#lbpan').style.display='none';}}}
+function lob3D(){if(lobR)return;lobR=new THREE.WebGLRenderer({canvas:lobEl.querySelector('#lbc'),antialias:true,alpha:true});lobR.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+ lobS=new THREE.Scene();lobS.add(new THREE.HemisphereLight(0xcfe0ff,0x4a3a2a,1.05));const dl=new THREE.DirectionalLight(0xffffff,0.85);dl.position.set(2,5,6);lobS.add(dl);
+ const fl=new THREE.Mesh(new THREE.CircleGeometry(14,48),new THREE.MeshBasicMaterial({color:0x1a2030,transparent:true,opacity:0.55}));fl.rotation.x=-Math.PI/2;fl.position.y=-0.01;lobS.add(fl);
+ lobC=new THREE.PerspectiveCamera(32,1,0.1,100);}
+function lobSlot(i,who){                                  // monta (ou reaproveita) o pedestal + soldado de um slot
+ const key=who?(who.id+':'+who.tm):'vazio',o=lobM[i];if(o&&o.key===key)return o;if(o)lobS.remove(o.g);
+ const g=new THREE.Group(),c=who?TCOR[who.tm]:'#8899aa';g.position.set(SLOTS[i][0],0,SLOTS[i][1]);
+ const ped=new THREE.Mesh(new THREE.CylinderGeometry(0.72,0.8,0.14,40),new THREE.MeshLambertMaterial({color:who?0x2a3140:0x2a3140,transparent:!who,opacity:who?1:0.45}));ped.position.y=0.07;g.add(ped);
+ const ring=new THREE.Mesh(new THREE.RingGeometry(0.66,0.8,48),new THREE.MeshBasicMaterial({color:new THREE.Color(i===0?'#5ff2ff':c),transparent:true,opacity:who?0.95:0.35,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=0.145;g.add(ring);
+ let man=null;if(who){man=new THREE.Group();const n0=tparts.length;buildSoldier(man,{},who.tm);tparts.splice(n0);man.position.y=0.14;man.rotation.y=Math.PI;g.add(man);}
+ lobS.add(g);return lobM[i]={key:key,g:g,man:man};}
+function lobLineup(){const me=lobMe();if(!me)return[];const mates=LOBBY.p.filter(function(x){return x.tm===me.tm&&x.id!==me.id;});
+ mates.sort(function(a,b){return (a.bot-b.bot)||(a.id-b.id);});const out=[me].concat(mates).slice(0,5);while(out.length<5)out.push(null);return out;}
+function lobLoop(t){lobRaf=requestAnimationFrame(lobLoop);if(!lobR||!LOBBY)return;
+ const cv=lobR.domElement,w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==Math.floor(w*lobR.getPixelRatio())||cv.height!==Math.floor(h*lobR.getPixelRatio())){lobR.setSize(w,h,false);lobC.aspect=w/h;lobC.updateProjectionMatrix();}
+ const port=w<h;lobC.fov=port?52:30;lobC.updateProjectionMatrix();lobC.position.set(0,port?2.2:1.75,port?10.5:8.6);lobC.lookAt(0,port?1.3:1.0,-0.6);lobC.updateMatrixWorld();
+ const L=lobLineup(),tags=lobEl.querySelector('#lbtags'),host=LOBBY.host===myId,me=lobMe();let html='';
+ L.forEach(function(who,i){const o=lobSlot(i,who);if(o.man){o.man.rotation.y=Math.PI+Math.sin(t*0.0006+i)*0.12;o.man.position.y=0.14+Math.sin(t*0.002+i)*0.006;}
+  const v=new THREE.Vector3(SLOTS[i][0],who?2.12:0.9,SLOTS[i][1]).project(lobC),x=(v.x*0.5+0.5)*w,y=(-v.y*0.5+0.5)*h;
+  if(who)html+='<div class="tag'+(i===0?' me':'')+'" style="left:'+x+'px;top:'+y+'px"><span>'+(who.id===LOBBY.host?'👑 ':'')+(who.bot?'🤖 ':'')+lobEsc(who.n)+'</span>'
+   +(who.bot?(host?'<button type="button" data-l="rm:'+who.id+'">×</button>':''):'<i>'+(who.id===LOBBY.host?'Dono':who.rd?'✅':'⏳')+'</i>')+'</div>';
+  else html+='<button type="button" class="plus" data-l="plus" style="left:'+x+'px;top:'+y+'px">+</button>';});
+ if(html!==lobT){tags.innerHTML=html;lobT=html;}
+ lobR.render(lobS,lobC);}
+function lobDraw(){if(!LOBBY)return;const L=LOBBY,me=lobMe();if(!me)return;const host=L.host===myId,en=me.tm==='T'?'CT':'T',inim=L.p.filter(function(x){return x.tm===en;});
+ lobEl.querySelector('#lbnm').textContent=me.n;
+ lobEl.querySelector('#lbsub').innerHTML='Online · você: <b style="color:'+TCOR[me.tm]+'">'+TNOME[me.tm]+'</b>'+((L.bc.T||L.bc.CT)?' · bots '+BDN[L.bd]:'');
+ lobEl.querySelector('#lben').innerHTML='<div class="h" style="color:'+TCOR[en]+'">INIMIGOS · '+TNOME[en]+' ('+inim.length+')</div>'
+  +inim.map(function(x){return '<div class="r"><span>'+(x.bot?'🤖 ':'')+lobEsc(x.n)+'</span>'+(x.bot&&host?'<button type="button" data-l="rm:'+x.id+'">×</button>':'')+'</div>';}).join('')
+  +(host&&L.nav&&inim.length<L.max?'<button type="button" class="addb" data-l="add:'+en+'">+ Bot inimigo</button>':'')+(!inim.length?'<div class="r vz">ninguém ainda</div>':'');
+ const allRd=L.p.every(function(x){return x.id===L.host||x.rd;}),nT=L.p.filter(function(x){return x.tm==='T';}).length,nC=L.p.length-nT;let dc;
+ if(L.ok)dc=host?'Tudo pronto!':'Esperando o dono iniciar';else if(!allRd)dc='Esperando todos ficarem prontos';else if(!nT||!nC)dc='Cada time precisa de alguém · toque em (+) para pôr bots';else dc='';
+ lobEl.querySelector('#lbdc').textContent=dc;
+ const jg=lobEl.querySelector('#lbjog');jg.textContent=host?'JOGAR':(me.rd?'PRONTO ✓':'JOGAR');jg.classList.toggle('rd',!host&&me.rd);
+ if(lobEl.querySelector('#lbpan').style.display!=='none')lobPanel();}
+function lobPanel(){const L=LOBBY,me=lobMe(),host=L.host===myId,pan=lobEl.querySelector('#lbpan');if(!me)return;
+ const nT=L.p.filter(function(x){return x.tm==='T';}).length,nC=L.p.length-nT,temBot=L.bc.T||L.bc.CT;
+ pan.innerHTML='<button type="button" class="x" data-l="fechar">×</button><h3>Partida · Modo Bomba</h3>'
+  +'<div class="lbl">Seu time</div><div class="row2"><button type="button" data-l="tm:T" class="tmb t'+(me.tm==='T'?' on':'')+'">Terroristas ('+nT+')</button><button type="button" data-l="tm:CT" class="tmb ct'+(me.tm==='CT'?' on':'')+'">Antiterroristas ('+nC+')</button></div>'
+  +(temBot?'<div class="lbl">Dificuldade dos bots</div><div class="row3">'+BDN.map(function(n,i){return '<button type="button" data-l="bd:'+i+'" class="'+(L.bd===i?'on':'')+'"'+(host?'':' disabled')+'>'+n+'</button>';}).join('')+'</div>':'')
+  +(host?'<button type="button" class="go" data-l="start"'+(L.ok?'':' disabled')+'>INICIAR PARTIDA</button>'
+   :'<button type="button" class="go'+(me.rd?' rd':'')+'" data-l="ready">'+(me.rd?'CANCELAR PRONTO':'ESTOU PRONTO')+'</button>')
+  +'<div class="dc">'+lobEl.querySelector('#lbdc').textContent+'</div>';
+ pan.style.display='block';}
+function lobInvite(){const u=location.origin+'/';if(navigator.share)navigator.share({title:'Bomba Tática 3D',text:'Entra na minha partida!',url:u}).catch(function(){});
+ else{try{navigator.clipboard.writeText(u);msg('Link copiado: '+u,4);}catch(e){prompt('Mande este link:',u);}}}
+lobEl.addEventListener('click',function(e){const b=e.target.closest('[data-l]');const mn=lobEl.querySelector('#lbmenu');
+ if(!b){mn.style.display='none';return;}if(b.disabled)return;const a=b.getAttribute('data-l'),me=lobMe(),host=LOBBY&&LOBBY.host===myId;
+ if(a!=='plus')mn.style.display='none';
+ if(a==='plus'){mn.innerHTML=(host&&LOBBY.nav?'<button type="button" data-l="add:'+me.tm+'">🤖 Adicionar bot</button>':'')+'<button type="button" data-l="convite">📨 Chamar amigo</button>';
+  const r=b.getBoundingClientRect();mn.style.left=Math.min(window.innerWidth-190,Math.max(8,r.left-60))+'px';mn.style.top=(r.bottom+6)+'px';mn.style.display='flex';}
+ else if(a.indexOf('add:')===0)lobSend({t:'addbot',tm:a.slice(4)});
+ else if(a.indexOf('rm:')===0)lobSend({t:'rmbot',id:+a.slice(3)});
+ else if(a==='convite')lobInvite();
+ else if(a==='jogar')lobPanel();
+ else if(a==='fechar')lobEl.querySelector('#lbpan').style.display='none';
+ else if(a.indexOf('tm:')===0){lobSend({t:'team',tm:a.slice(3)});}
+ else if(a.indexOf('bd:')===0)lobSend({t:'bots',d:+a.slice(3)});
+ else if(a==='ready')lobSend({t:'ready',on:!(me&&me.rd)});
+ else if(a==='start')lobSend({t:'start'});
+ else if(a==='nome'){const n=prompt('Seu nome no jogo:',CFG.name||(me&&me.n)||'');if(n&&n.trim()){CFG.name=n.trim().slice(0,16);saveCfg();lobSend({t:'name',n:CFG.name});}}
+ else if(a==='sair')location.reload();});
 // ===== Modo bomba online: o servidor decide fase, relógio, bomba e placar; aqui só espelhamos =====
 function netG(g){if(!g)return;G.sph=g.ph;lobShow();
  const o=role==='T'?'CT':'T';G.n=g.n;G.ps=g.s[role]|0;G.es=g.s[o]|0;G.t=g.t;
@@ -1133,7 +1201,7 @@ function drawMenu(){panel('<h1>Bomba Tática</h1><p>5 contra 5 · lados trocam a
  +'<div class="row"><span>Começa como</span>'+opts('side',[['T','Terrorista'],['CT','Antiterrorista']],CFG.side)+'</div>'
  +(CAN_NET?'<div class="row"><span>Modo</span>'+opts('mode',[['solo','Solo (bots)'],['online','Online']],ONLINE?'online':'solo')+'</div>'
   +'<p style="font-size:12px;opacity:.7;margin:2px 0 8px">'+(ONLINE?'Online: modo bomba — todos que abrirem este link entram na mesma partida (mínimo 2 jogadores).':'Solo: você contra os bots, sem internet.')+'</p>':'')
-  +settingsHtml()+'<button type="button" class="go" data-a="start">Jogar</button>'+CONTROLS+'<p style="font-size:11px;opacity:.6;margin-top:8px">Versão 9 · lobby e bots no Online</p>');}
+  +settingsHtml()+'<button type="button" class="go" data-a="start">Jogar</button>'+CONTROLS+'<p style="font-size:11px;opacity:.6;margin-top:8px">Versão 10 · novo lobby com personagens</p>');}
 function drawPause(note){panel('<h1>Pausa</h1><p>'+(note||'Placar '+G.ps+' – '+G.es+' · Rodada '+G.n+'/24')+'</p>'
  +'<button type="button" class="go" data-a="resume">Continuar</button>'+settingsHtml()
  +'<button type="button" data-a="restart">Reiniciar partida</button><button type="button" data-a="menu">Menu principal</button>'+CONTROLS);}

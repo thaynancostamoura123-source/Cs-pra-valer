@@ -125,7 +125,7 @@ const send = (ws, o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(
 const all = o => players.forEach(p => send(p.ws, o));
 
 // G.ph: lobby (sala de espera) | wait (menos de 2 jogadores) | buy (compra) | live (rodada) | end (fim da rodada)
-const G = { ph: 'lobby', t: 0, n: 1, s: { T: 0, CT: 0 }, over: false, b: { s: 'idle', x: 0, y: 0, z: 0, t: BOMB_S, site: '' }, bn: 0, bd: 1 };
+const G = { ph: 'lobby', t: 0, n: 1, s: { T: 0, CT: 0 }, over: false, b: { s: 'idle', x: 0, y: 0, z: 0, t: BOMB_S, site: '' }, bc: { T: 0, CT: 0 }, bd: 1 };   // bc = quantos bots em cada time (o dono escolhe no lobby)
 const list = tm => [...players.values()].filter(p => p.team === tm);
 const alive = tm => list(tm).filter(p => p.hp > 0).length;
 const r1 = n => Math.round(n * 10) / 10;
@@ -171,17 +171,22 @@ function roundEnd(w, why) {
 // ===== Lobby: lista de jogadores, nome, time, pronto; o dono da sala (quem entrou primeiro) inicia =====
 const hostId = () => { for (const p of players.values()) if (!p.bot) return p.id; return 0; };
 const canStart = () => { const h = hostId(), ps = humans();
-  if (!ps.every(p => p.id === h || p.rd)) return false;
-  if (G.bn && NAV) return ps.length >= 1;                  // com bots, dá para jogar até sozinho
-  return ps.length >= 2 && list('T').length >= 1 && list('CT').length >= 1; };
+  return ps.length >= 1 && ps.every(p => p.id === h || p.rd) && list('T').length >= 1 && list('CT').length >= 1; };
+const MAXT = 5;                                           // até 5 por time (5v5)
+function entraNoTime(p, tm) {                             // jogador entrou num time: se tiver bot lá, ele substitui um bot
+  p.team = tm;
+  if (G.bc[tm] > 0) G.bc[tm]--;
+  if (G.ph === 'lobby') syncBots();                       // no lobby troca na hora; na partida, na próxima rodada
+}
 function lobbyMsg() {
-  all({ t: 'lobby', host: hostId(), ok: canStart(), bn: G.bn, bd: G.bd, nav: !!NAV, p: humans().map(p => ({ id: p.id, n: p.name, tm: p.team, rd: !!p.rd })) });
+  all({ t: 'lobby', host: hostId(), ok: canStart(), bc: G.bc, bd: G.bd, nav: !!NAV, max: MAXT,
+        p: [...players.values()].map(p => ({ id: p.id, n: p.name, tm: p.team, rd: !!(p.rd || p.bot), bot: !!p.bot })) });
 }
 function toLobby() {
-  players.forEach(p => { if (p.bot) players.delete(p.id); });
   G.ph = 'lobby'; G.t = 0; G.n = 1; G.s = { T: 0, CT: 0 }; G.over = false;
   G.b = { s: 'idle', x: 0, y: 0, z: 0, t: BOMB_S, site: '' };
-  players.forEach(p => { p.rd = false; p.hp = 100; p.use = false; p.prog = 0; p.arm = 0; });
+  syncBots();                                            // os bots continuam no lobby
+  players.forEach(p => { p.rd = !!p.bot; p.hp = 100; p.use = false; p.prog = 0; p.arm = 0; });
   all({ t: 'tolobby', g: gstate() }); lobbyMsg();
 }
 function afterEnd() {
@@ -190,7 +195,7 @@ function afterEnd() {
   if (G.over) { G.s = { T: 0, CT: 0 }; G.n = 1; G.over = false; full = true; }
   else {
     G.n++;
-    if (G.n === 13) { swap = true; players.forEach(p => { p.team = p.team === 'T' ? 'CT' : 'T'; }); G.s = { T: G.s.CT, CT: G.s.T }; }
+    if (G.n === 13) { swap = true; players.forEach(p => { p.team = p.team === 'T' ? 'CT' : 'T'; }); G.s = { T: G.s.CT, CT: G.s.T }; G.bc = { T: G.bc.CT, CT: G.bc.T }; }
   }
   startRound({ full, swap });
 }
@@ -278,9 +283,9 @@ const siteC = s => ({ x: (s.x0 + s.x1) / 2, z: (s.z0 + s.z1) / 2 });
 const BOT_NOMES = ['Carlos', 'Bia', 'Duda', 'Léo', 'Rafa', 'Nina', 'Téo', 'Gabi', 'Juca', 'Lia', 'Caio', 'Mari'];
 const BOT_DIF = [{ acc: 0.3, react: 0.9, hs: 0.08 }, { acc: 0.45, react: 0.6, hs: 0.14 }, { acc: 0.62, react: 0.38, hs: 0.22 }];
 const humans = () => [...players.values()].filter(p => !p.bot);
-function syncBots() {                                     // completa cada time até G.bn jogadores
+function syncBots() {                                     // deixa cada time com G.bc bots
   for (const tm of ['T', 'CT']) {
-    const want = (G.bn && NAV) ? Math.max(0, G.bn - humans().filter(p => p.team === tm).length) : 0;
+    const want = NAV ? G.bc[tm] : 0;
     let bs = list(tm).filter(p => p.bot);
     while (bs.length > want) { const b = bs.pop(); players.delete(b.id); }
     while (bs.length < want) {
@@ -344,7 +349,7 @@ let lastTick = Date.now();
 function gameTick() {
   const now = Date.now(), dt = Math.min(0.2, (now - lastTick) / 1000); lastTick = now;
   if (G.ph === 'lobby' || G.ph === 'wait') return;
-  if (humans().length < (G.bn && NAV ? 1 : 2)) { toLobby(); return; }  // faltou gente: volta ao lobby
+  if (!humans().length || !list('T').length || !list('CT').length) { toLobby(); return; }  // faltou gente: volta ao lobby
   if (G.ph === 'buy') {
     G.t -= dt; if (G.t <= 0) { G.ph = 'live'; G.t = LIVE_S; } return;
   }
@@ -361,11 +366,12 @@ wss.on('connection', ws => {
   ws.isAlive = true; ws.on('pong', () => { ws.isAlive = true; });
   const nT = humans().filter(p => p.team === 'T').length;
   const nC = humans().length - nT;
-  const p = { ws, id: nextId++, team: nT <= nC ? 'T' : 'CT', x: 0, y: 0, z: 0, yaw: 0,
+  const tm0 = (G.bc.T || G.bc.CT) ? (G.bc.T >= G.bc.CT ? 'T' : 'CT') : (nT <= nC ? 'T' : 'CT');  // prefere o time com bot (substitui)
+  const p = { ws, id: nextId++, team: tm0, x: 0, y: 0, z: 0, yaw: 0,
               hp: 100, arm: 0, k: 0, d: 0, lastShot: 0, use: false, kit: false, prog: 0 };
   if (G.ph === 'live' || G.ph === 'end') p.hp = 0;        // quem entra no meio da rodada espera a próxima
   p.name = 'Jogador ' + p.id; p.rd = false;
-  players.set(p.id, p);
+  players.set(p.id, p); entraNoTime(p, tm0);
   send(ws, { t: 'welcome', id: p.id, team: p.team, hp: p.hp,
              sp: NSP[p.team] ? Math.random() * NSP[p.team] | 0 : -1, g: gstate() });
   lobbyMsg();
@@ -378,13 +384,20 @@ wss.on('connection', ws => {
       const n = String(m.n || '').replace(/[<>&"]/g, '').trim().slice(0, 16);
       if (n) { p.name = n; lobbyMsg(); }
     } else if (m.t === 'team') {                          // lobby: escolher time
-      if (G.ph === 'lobby' && (m.tm === 'T' || m.tm === 'CT')) { p.team = m.tm; p.rd = false; lobbyMsg(); }
+      if (G.ph === 'lobby' && (m.tm === 'T' || m.tm === 'CT') && m.tm !== p.team && (G.bc[m.tm] > 0 || list(m.tm).length < MAXT)) {
+        entraNoTime(p, m.tm); p.rd = false; lobbyMsg(); }
     } else if (m.t === 'ready') {                         // lobby: pronto
       if (G.ph === 'lobby') { p.rd = !!m.on; lobbyMsg(); }
     } else if (m.t === 'bots') {                          // lobby: só o dono escolhe os bots
       if (G.ph === 'lobby' && p.id === hostId()) {
-        G.bn = [0, 2, 3, 5].includes(m.n) ? m.n : 0; G.bd = [0, 1, 2].includes(m.d) ? m.d : 1; lobbyMsg();
+        G.bd = [0, 1, 2].includes(m.d) ? m.d : 1; lobbyMsg();
       }
+    } else if (m.t === 'addbot') {                        // lobby: (+) coloca um bot no time
+      if (G.ph === 'lobby' && p.id === hostId() && NAV && (m.tm === 'T' || m.tm === 'CT') && list(m.tm).length < MAXT) {
+        G.bc[m.tm]++; syncBots(); lobbyMsg(); }
+    } else if (m.t === 'rmbot') {                         // lobby: tira um bot
+      const b = players.get(m.id);
+      if (G.ph === 'lobby' && p.id === hostId() && b && b.bot) { G.bc[b.team] = Math.max(0, G.bc[b.team] - 1); players.delete(b.id); lobbyMsg(); }
     } else if (m.t === 'start') {                         // lobby: só o dono inicia
       if (G.ph === 'lobby' && p.id === hostId() && canStart()) {
         G.s = { T: 0, CT: 0 }; G.n = 1; G.over = false;
