@@ -115,8 +115,15 @@ const srv = http.createServer((q, r) => {
 const wss = new WebSocketServer({ server: srv });
 
 // ===== Modo bomba online: o SERVIDOR manda nas rodadas, no relógio, na bomba e no placar =====
-const WP = [{ dmg: 45, rate: 0.55, rng: 2.6 }, { dmg: 25, rate: 0.2, rng: 120 },
-            { dmg: 30, rate: 0.1, rng: 150 }, { dmg: 110, rate: 1.3, rng: 250 }];
+const WP = [{ n: 'Faca', dmg: 45, rate: 0.55, rng: 2.6 }, { n: 'Pistola', dmg: 25, rate: 0.2, rng: 120 },
+            { n: 'Rifle', dmg: 30, rate: 0.1, rng: 150 }, { n: 'Sniper', dmg: 110, rate: 1.3, rng: 250 },
+            // armas novas (mesma ordem da tabela W do jogo); pel = projéteis por tiro (escopetas)
+            { n: 'Colt 1911', dmg: 32, rate: 0.22, rng: 120 }, { n: 'Colt SAA', dmg: 65, rate: 0.75, rng: 130 },
+            { n: 'MP5', dmg: 22, rate: 0.075, rng: 100 }, { n: 'M4A1', dmg: 29, rate: 0.09, rng: 150 },
+            { n: 'AK-47', dmg: 36, rate: 0.1, rng: 150 }, { n: 'SCAR-H', dmg: 40, rate: 0.11, rng: 170 },
+            { n: 'M249 SAW', dmg: 28, rate: 0.075, rng: 140 }, { n: 'Mossberg 500', dmg: 15, rate: 0.9, rng: 45, pel: 8 },
+            { n: 'Remington 870', dmg: 18, rate: 0.85, rng: 50, pel: 8 }, { n: 'Sniper Bolt', dmg: 115, rate: 1.45, rng: 280 },
+            { n: 'Dragunov SVD', dmg: 72, rate: 0.38, rng: 230 }];
 const MUL = { head: 4, body: 1, legs: 0.75 };
 const BUY_S = 15, LIVE_S = 115, END_S = 6, OVER_S = 8, BOMB_S = 40, PLANT_S = 3, WIN_R = 13, MAX_R = 24, BOOM_R = 40;
 const players = new Map(); let nextId = 1;
@@ -702,7 +709,9 @@ wss.on('connection', ws => {
       if (now - p.lastShot < w.rate * 700) return;       // limite de cadência
       if (Math.hypot(p.x - v.x, p.z - v.z) > w.rng + 3) return; // alcance
       p.lastShot = now;
-      damage(p, v, Math.round(w.dmg * MUL[m.part]), ['Faca', 'Pistola', 'Rifle', 'Sniper'][m.w], m.part === 'head');
+      const np = w.pel ? Math.max(1, Math.min(w.pel, m.n | 0)) : 1;                 // escopeta: vários projéteis num só pedido
+      const fall = w.pel ? Math.max(0.2, 1 - Math.hypot(p.x - v.x, p.z - v.z) / w.rng) : 1;   // dano cai com a distância
+      damage(p, v, Math.round(w.dmg * MUL[m.part] * np * fall), w.n, m.part === 'head');
     }
   });
   ws.on('close', () => { players.delete(p.id); lobbyMsg(); });
