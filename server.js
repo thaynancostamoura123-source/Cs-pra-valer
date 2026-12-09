@@ -138,7 +138,7 @@ const shuffled = tm => { const a = [...Array(NSP[tm] || 0).keys()];
 function damage(p, v, dm, wname, hs) {                  // aplica dano (com colete) e trata a morte
   const a = Math.min(v.arm, dm * 0.5); v.arm -= a; v.hp = Math.max(0, v.hp - (dm - a));
   if (v.hp <= 0) {
-    v.d++; p.k++; v.use = false; v.prog = 0;
+    v.d++; p.k++; v.use = false; v.prog = 0; xKill(v);
     all({ t: 'kill', by: p.id, vic: v.id, w: wname, hs: !!hs });
     checkElim();
   }
@@ -159,9 +159,11 @@ function startRound(o) {
     send(p.ws, { t: 'round', team: p.team, sp: a.length ? a[ix[p.team]++ % a.length] : -1,
                  ph: G.ph, full, swap: !!o.swap, g: gstate() });
   });
+  XPLANNED = false; if (xOn() && !wait) xPlan();
 }
 function roundEnd(w, why) {
   if (G.ph !== 'live') return;
+  xLearn(w);
   G.ph = 'end'; G.t = END_S; G.s[w]++;
   G.over = G.s[w] >= WIN_R || G.n >= MAX_R;
   if (G.over) G.t = OVER_S;
@@ -187,6 +189,7 @@ function toLobby() {
   G.b = { s: 'idle', x: 0, y: 0, z: 0, t: BOMB_S, site: '' };
   syncBots();                                            // os bots continuam no lobby
   players.forEach(p => { p.rd = !!p.bot; p.hp = 100; p.use = false; p.prog = 0; p.arm = 0; });
+  XPLANNED = false;
   all({ t: 'tolobby', g: gstate() }); lobbyMsg();
 }
 function afterEnd() {
@@ -201,7 +204,7 @@ function afterEnd() {
 }
 function plantBomb(p) {
   const s = siteAt(p); if (!s) return;
-  G.b = { s: 'planted', x: p.x, y: p.y, z: p.z, t: BOMB_S, site: s.n };
+  G.b = { s: 'planted', x: p.x, y: p.y, z: p.z, t: BOMB_S, site: s.n }; xPlant(s.n);
   p.use = false; p.prog = 0;
   all({ t: 'plant', by: p.id, site: s.n, x: p.x, y: p.y, z: p.z, bt: BOMB_S });
 }
@@ -303,7 +306,290 @@ function botRound(b, sp) {                                // início de rodada: 
   b.goal = navRand(c.x, c.z, b.team === 'T' ? 2 : 5); b.path = null; b.rp = 0; b.tgt = null; b.th = Math.random() * 0.2; b.fire = 0; b.react = 0;
   b.wait = b.team === 'CT' ? 0 : Math.random() * 4;       // os T saem em tempos diferentes
 }
+// ===== IA "EXTREMO" (online, dificuldade 3) =====
+// Armas por distância, pulo/deslize para desviar, formações (espalhar, flanco, emboscada), comunicação de time
+// e aprendizado persistente (ai-memory.json): estratégias que vencem, onde os humanos jogam, onde os bots morrem.
+const XC = { acc: 0.6, react: 0.15, hs: 0.25, walk: 4.4, run: 6.2, jump: 6.8, slideSp: 9.5, slideT: 0.7,
+  W: [{ n: 'Faca', rate: 0.55, dmg: 45, mag: 99, ac: 1, sw: 0.3, rl: 0 }, { n: 'Pistola', rate: 0.18, dmg: 22, mag: 12, ac: 0.85, sw: 0.3, rl: 1.5 },
+      { n: 'Rifle', rate: 0.1, dmg: 26, mag: 30, ac: 1, sw: 0.45, rl: 2.2 }, { n: 'Sniper', rate: 1.25, dmg: 105, mag: 5, ac: 1.2, sw: 0.7, rl: 2.6 }] };
+const XFILE = path.join(__dirname, 'ai-memory.json');
+let XM = null, XGEO = null, XCLK = 0, XACC = 0, XREC = { fast: false }, XTP = { T: null, CT: null }, XINT = { T: [], CT: [] }, XPLANNED = false;
+const xOn = () => G.bd === 3 && !!NAV && !!MAPJ;
+function xMem() {
+  if (XM) return XM;
+  try { XM = JSON.parse(fs.readFileSync(XFILE, 'utf8')); } catch (e) { XM = null; }
+  if (!XM || XM.v !== 1) XM = { v: 1, rounds: 0, site: { A: 0, B: 0 }, rushT: 70, liveT: 0, campT: 0, plant: { A: 0, B: 0 }, danger: {}, st: { T: {}, CT: {} }, opp: { T: {}, CT: {} }, last: { T: '', CT: '' } };
+  return XM;
+}
+let xSaveT = null;
+const xSave = () => { if (xSaveT) return; xSaveT = setTimeout(() => { xSaveT = null; try { fs.writeFileSync(XFILE, JSON.stringify(XM)); } catch (e) { } }, 2000); };
+const xCell = (x, z) => Math.floor(x / 6) + ',' + Math.floor(z / 6);
+const xAlive = tm => [...players.values()].filter(p => p.bot && p.team === tm && p.hp > 0);
+const xShuf = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const xHere = (x, z, y) => { const l = navCol(Math.floor(x - NAV.X0), Math.floor(z - NAV.Z0)); if (!l) return false; for (const i of l) if (Math.abs(NAV.y[i] - y) < 1.1) return true; return false; };
+const xEye = (q, h) => ({ x: q.x, y: (q.y || 0) + (h || 1.5), z: q.z });
+const xFree = (cx, cz, r) => navRand(cx, cz, r);
+
+function xGeom() {
+  if (XGEO) return XGEO;
+  const m = xMem(), g = { sites: [] }, t0 = MAPJ.T[Math.min(2, MAPJ.T.length - 1)];
+  const dng = q => (m.danger[xCell(q.x, q.z)] || 0) * 2;
+  MAPJ.sites.forEach(st => {
+    const cc = siteC(st), c = xFree(cc.x, cc.z, 1.5), S = { st, c, path: [], hold: [], amb: [], lanes: [], smk: [c, c], stage: c };
+    S.path = navPath({ x: t0[0], y: t0[1], z: t0[2] }, c) || [];
+    const pa = S.path, L = pa.length, at = f => pa[Math.max(0, Math.min(L - 1, Math.floor(L * f)))] || c;
+    if (L > 10) { S.stage = at(0.55); S.smk = [at(0.8), at(0.9)]; }
+    const cE = xEye(c, 1.2), vis = []; for (let f = 0.6; f <= 0.98; f += 0.08) vis.push(xEye(at(f), 1.2));
+    const cand = []; for (let k = 0; k < 60; k++) { const s = xFree(c.x, c.z, 15), e = xEye(s); let sc = (los(e, cE) ? 3 : 0) - Math.hypot(s.x - c.x, s.z - c.z) * 0.05 - dng(s); vis.forEach(v => { if (los(e, v)) sc += 0.6; }); cand.push({ s, sc }); }
+    cand.sort((a, b) => b.sc - a.sc);
+    cand.forEach(q => { if (S.hold.length < 6 && S.hold.every(h => Math.hypot(h.x - q.s.x, h.z - q.s.z) > 4)) S.hold.push(q.s); });
+    if (!S.hold.length) S.hold.push(c);
+    if (L > 30) for (let f = 0.55; f <= 0.95; f += 0.1) { const i = Math.floor(L * f), q = pa[i], back = xEye(pa[Math.max(0, i - 16)], 1.2), qe = xEye(q, 1.2); let got = 0;
+      for (let k = 0; k < 20 && got < 2; k++) { const s = xFree(q.x, q.z, 9), dd = Math.hypot(s.x - q.x, s.z - q.z); if (dd < 2.5 || dd > 9) continue; const e = xEye(s); if (los(e, qe) && !los(e, back)) { S.amb.push(s); got++; } } }
+    if (!S.amb.length) S.amb = S.hold.slice(0, 3);
+    if (L > 30) { const a = at(0.4), b = at(0.6), mid = at(0.5); let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      [-1, 1].forEach(sg => { const w = xFree(mid.x - dz * sg * 16, mid.z + dx * sg * 16, 4), p1 = navPath({ x: t0[0], y: t0[1], z: t0[2] }, w), p2 = navPath(w, c);
+        if (p1.length && p2.length && p1.length + p2.length < L * 1.7 && p1.length > 8) S.lanes.push(w); }); }
+    g.sites.push(S); });
+  XGEO = g; return g;
+}
+const XSTR = { T: ['rush', 'split', 'slow', 'fake', 'lurk'], CT: ['std', 'stack', 'amb', 'aggr'] };
+const XCOUNTER = { CT: { rush: { amb: 0.3, stack: 0.2 }, slow: { aggr: 0.3 }, fake: { std: 0.25 }, split: { std: 0.2 }, lurk: { std: 0.15, amb: 0.1 } },
+                   T: { stack: { split: 0.3, fake: 0.2 }, amb: { slow: 0.3, fake: 0.1 }, aggr: { slow: 0.2, rush: 0.15 }, std: { rush: 0.1, split: 0.1 } } };
+function xChoose(tm) {
+  const m = xMem(), names = XSTR[tm], tab = m.st[tm], opp = tm === 'T' ? 'CT' : 'T', bias = {}; let N = 0;
+  names.forEach(n => { N += tab[n] ? tab[n].n : 0; });
+  const lo = m.last[opp]; if (lo && XCOUNTER[tm][lo]) for (const k in XCOUNTER[tm][lo]) bias[k] = (bias[k] || 0) + XCOUNTER[tm][lo][k];
+  const tot = m.site.A + m.site.B, skew = tot > 8 ? Math.max(m.site.A, m.site.B) / (tot + 1) : 0, camper = m.liveT > 20 ? m.campT / m.liveT : 0.3, fastH = m.rushT < 40;
+  const humT = humans().some(p => p.team === 'T'), humCT = humans().some(p => p.team === 'CT');
+  if (tm === 'CT' && humT) { if (fastH) { bias.amb = (bias.amb || 0) + 0.25; bias.stack = (bias.stack || 0) + 0.1; } else bias.aggr = (bias.aggr || 0) + 0.2; if (skew > 0.65) bias.stack = (bias.stack || 0) + 0.25; }
+  if (tm === 'T' && humCT) { if (skew > 0.65) { bias.fake = (bias.fake || 0) + 0.15; bias.split = (bias.split || 0) + 0.1; } if (camper > 0.45) { bias.slow = (bias.slow || 0) + 0.2; bias.rush = (bias.rush || 0) - 0.1; } }
+  let best = names[0], bs = -9;
+  names.forEach(n => { const s = tab[n] || { n: 0, w: 0 }, sc = (s.w + 1) / (s.n + 2) + 0.3 * Math.sqrt(Math.log(N + 2) / (s.n + 1)) + (bias[n] || 0) + Math.random() * 0.1; if (sc > bs) { bs = sc; best = n; } });
+  return best;
+}
+function xLearn(w) {
+  if (!xOn() || !XPLANNED) return;
+  const m = xMem(); m.rounds++;
+  ['T', 'CT'].forEach(tm => { const t = XTP[tm]; if (!t) return; const tab = m.st[tm];
+    for (const k in tab) { tab[k].n *= 0.97; tab[k].w *= 0.97; }
+    const s = tab[t.name] = tab[t.name] || { n: 0, w: 0 }; s.n++; if (w === tm) s.w++;
+    const opp = tm === 'T' ? 'CT' : 'T', on = XTP[opp] && XTP[opp].name; if (on) { m.opp[opp][on] = (m.opp[opp][on] || 0) + 1; m.last[opp] = on; } });
+  for (const k in m.danger) { m.danger[k] *= 0.85; if (m.danger[k] < 0.1) delete m.danger[k]; }
+  m.site.A *= 0.97; m.site.B *= 0.97; m.liveT *= 0.98; m.campT *= 0.98; xSave(); XPLANNED = false; XTP = { T: null, CT: null };
+}
+const xKill = v => { if (!xOn()) return; const m = xMem(), k = xCell(v.x, v.z); m.danger[k] = (m.danger[k] || 0) + 1; };
+const xPlant = n => { if (!xOn()) return; const m = xMem(); if (m.plant[n] !== undefined) m.plant[n]++; };
+const xReport = (tm, x, z, y) => { const a = XINT[tm]; a.push({ x, z, y: y || 0, t: XCLK }); if (a.length > 6) a.shift(); };
+const xIntel = (tm, age) => { const a = XINT[tm]; for (let i = a.length - 1; i >= 0; i--) if (XCLK - a[i].t < age) return a[i]; return null; };
+function xObserve(dt) {                                   // aprende como os humanos jogam; "escuta" passos
+  XCLK += dt; XACC += dt; if (XACC < 0.5) return; const h = XACC; XACC = 0;
+  const m = xMem(), el = LIVE_S - G.t;
+  humans().forEach(p => {
+    if (p.hp <= 0) return; const sp = p.spd || 0; m.liveT += h; if (sp < 0.8) m.campT += h;
+    MAPJ.sites.forEach(s => { const c = siteC(s); if (Math.hypot(p.x - c.x, p.z - c.z) < 28) m.site[s.n] = (m.site[s.n] || 0) + h; });
+    if (p.team === 'T' && !XREC.fast) { if (MAPJ.sites.some(s => { const c = siteC(s); return Math.hypot(p.x - c.x, p.z - c.z) < 25; })) { XREC.fast = true; m.rushT = m.rushT * 0.7 + Math.min(LIVE_S, el) * 0.3; } }
+    if (sp > 5.2) { const et = p.team === 'T' ? 'CT' : 'T'; xAlive(et).forEach(b => { if (Math.hypot(p.x - b.x, p.z - b.z) < 30 && Math.random() < 0.5) xReport(et, p.x + (Math.random() - 0.5) * 6, p.z + (Math.random() - 0.5) * 6, p.y); }); }
+  });
+}
+function xNewX() { return { r: '', site: null, goal: null, stage: null, watch: null, tx: 0, lane: null, laneDone: false, hold: null, post: null, rt: null,
+  w: 2, mag: [99, 12, 30, 5], has: [true, true, true, false], rl: 0, sw: 0, nf: 0, burst: 0, bl: 4, bp: 0, idle: 0, pend: -1, jo: 0, jv: 0, cd: { j: 0, s: 0 }, sl: 0, sdx: 0, sdz: 0,
+  pk: 0, mv: false, sd: 1, still: 0, lastHp: 100, hurtT: 0, lastFight: -99, spd: 0, px: 0, pz: 0, back: null }; }
+const xSpread = (S, i, n, r) => { const an = (i / Math.max(1, n)) * 6.2832 + Math.random() * 0.6; return xFree(S.c.x + Math.cos(an) * (r || 4), S.c.z + Math.sin(an) * (r || 4), 2.5); };
+function xPlan() {
+  XPLANNED = true; XCLK = 0; XACC = 0; XINT = { T: [], CT: [] }; XREC = { fast: false }; XTP = { T: null, CT: null };
+  let geo; try { geo = xGeom(); } catch (e) { console.log('IA extrema: geometria falhou', e.message); return; }
+  ['T', 'CT'].forEach(tm => {
+    const bots = xShuf(xAlive(tm)); if (!bots.length) return;
+    bots.forEach(b => { b.X = xNewX(); b.tgt = null; b.path = null; b.vis = false; b.seen = 0; b.react = 0; b.th = Math.random() * 0.2; b.last = null; b.rp = 0; });
+    const sn = Math.random() < 0.55 ? bots[0] : null;
+    bots.forEach(b => { if (sn === b) { b.X.has[2] = false; b.X.has[3] = true; b.X.w = 3; } b.kit = true; });
+    const nm = xChoose(tm); XTP[tm] = { name: nm, go: false };
+    if (tm === 'T') xPlanT(bots, nm, geo); else xPlanCT(bots, nm, geo);
+  });
+  console.log('[IA Extremo] T:', XTP.T && XTP.T.name, '| CT:', XTP.CT && XTP.CT.name, '| rodadas aprendidas:', xMem().rounds);
+}
+function xPlanT(bots, nm, geo) {
+  const m = xMem(), tot = m.site.A + m.site.B; let si = Math.random() < 0.5 ? 0 : 1;
+  if (humans().some(p => p.team === 'CT') && tot > 8) si = m.site.A > m.site.B ? 1 : 0;   // ataca onde o humano defende menos
+  const P1 = geo.sites[si], P2 = geo.sites[1 - si] || geo.sites[si], n = bots.length;
+  bots.forEach((b, i) => { const X = b.X; X.site = P1.st; X.goal = xSpread(P1, i, n, 5); X.watch = P1.c; });
+  if (nm === 'rush') bots.forEach((b, i) => { b.X.r = i < 2 ? 'entry' : 'sup'; b.X.tx = 1.5 + i * 0.5; });
+  else if (nm === 'split') { const a = Math.max(1, Math.ceil(n * 0.6));
+    bots.forEach((b, i) => { const X = b.X; if (i < a) { X.r = i < 2 ? 'entry' : 'sup'; X.tx = 4 + i * 0.5; } else { const k = i - a; X.r = 'entry'; X.site = P2.st; X.goal = xSpread(P2, k, n - a, 5); X.watch = P2.c; X.tx = 4 + k * 0.5; } }); }
+  else if (nm === 'slow') { const lurk = n >= 4 ? bots[n - 1] : null;
+    bots.forEach((b, i) => { const X = b.X; X.r = b === lurk ? 'lurk' : (i < 2 ? 'entry' : 'sup'); X.stage = xFree(P1.stage.x, P1.stage.z, 6); X.tx = 42 + Math.random() * 10;
+      if (b === lurk && P1.lanes.length) { X.lane = P1.lanes[0]; X.tx = 48; X.stage = P1.lanes[0]; } }); }
+  else if (nm === 'fake') { const f = Math.min(2, Math.max(1, n - 2));
+    bots.forEach((b, i) => { const X = b.X; if (i < f) { X.r = 'fake'; X.site = P2.st; X.goal = xSpread(P2, i, f, 6); X.watch = P2.c; X.tx = 2; } else { X.r = i === f ? 'entry' : 'sup'; X.stage = xFree(P1.stage.x, P1.stage.z, 6); X.tx = 24 + Math.random() * 4; } }); }
+  else { const lurk = bots[n - 1];
+    bots.forEach((b, i) => { const X = b.X; if (b === lurk && n > 2) { X.r = 'lurk'; X.tx = 28; X.stage = P1.lanes[0] || P1.stage; X.lane = P1.lanes[P1.lanes.length - 1] || null; } else { X.r = i < 2 ? 'entry' : 'sup'; X.tx = 16 + i * 0.5; X.stage = xFree(P1.stage.x, P1.stage.z, 6); } }); }
+  bots.forEach(b => { if (!b.X.stage && b.X.tx > 8) b.X.stage = b.X.goal; });
+}
+function xPlanCT(bots, nm, geo) {
+  const n = bots.length, H = (si, i) => geo.sites[si].hold[i % geo.sites[si].hold.length], AM = (si, i) => geo.sites[si].amb[(i * 2 + 1) % geo.sites[si].amb.length];
+  const set = (b, r, si, pt) => { const X = b.X, S = geo.sites[si]; X.r = r; X.site = S.st; X.hold = pt; X.goal = pt; X.watch = S.stage; X.stage = pt; X.tx = 0; };
+  if (nm === 'std') bots.forEach((b, i) => { const si = i % Math.max(1, geo.sites.length); set(b, i === n - 1 && n > 3 ? 'rover' : 'anchor', si, H(si, Math.floor(i / 2))); });
+  else if (nm === 'stack') { const pl = xMem().plant; let si = pl.A > pl.B ? 0 : pl.B > pl.A ? 1 : (Math.random() < 0.5 ? 0 : 1), o = (si + 1) % geo.sites.length;
+    bots.forEach((b, i) => { if (i < 3) set(b, i === 2 ? 'amb' : 'anchor', si, i === 2 ? AM(si, i) : H(si, i)); else if (i === 3) set(b, 'anchor', o, H(o, 0)); else set(b, 'rover', o, H(o, 1)); }); }
+  else if (nm === 'amb') bots.forEach((b, i) => { const si = i % geo.sites.length; set(b, 'amb', si, AM(si, Math.floor(i / 2) + i)); });
+  else bots.forEach((b, i) => { const si = i % geo.sites.length, S = geo.sites[si]; if (i < 2) { set(b, 'aggr', si, S.stage); b.X.back = H(si, i); b.X.tx = 30; } else set(b, 'anchor', si, H(si, Math.floor(i / 2))); });
+}
+// ---------- luta e movimento ----------
+function xWeapon(b, dist) {
+  const X = b.X, has = X.has; let want = has[3] && dist > 12 ? 3 : (has[2] ? 2 : 1);
+  if (X.w === 3 && dist < 9) want = has[2] ? 2 : 1;
+  if (dist < 1.8 && X.mag[1] <= 0 && X.mag[2] <= 0) want = 0;
+  if (X.mag[want] <= 0 && X.pend !== want) { const alt = [2, 1, 3, 0].find(i => has[i] && X.mag[i] > 0 && (i !== 0 || dist < 3) && (i !== 3 || dist > 14)); if (alt !== undefined) want = alt; }
+  if (want !== X.w && X.sw <= 0) { X.w = want; X.sw = XC.W[want].sw; X.burst = 0; }
+}
+function xAimed(t, b) {                                    // o inimigo está mirando em mim? (só sabemos a direção horizontal)
+  const fx = -Math.sin(t.yaw), fz = -Math.cos(t.yaw), qx = b.x - t.x, qz = b.z - t.z, l = Math.hypot(qx, qz) || 1;
+  return (fx * qx + fz * qz) / l > 0.985;
+}
+function xShoot(b, t, dist, spd) {
+  const X = b.X, w = XC.W[X.w];
+  if (X.sw > 0 || X.rl > 0 || X.nf > 0 || X.bp > 0 || b.react > 0) return;
+  if (X.mag[X.w] <= 0) { if (X.pend < 0) { X.pend = X.w; X.rl = w.rl; } return; }
+  if (X.w === 0 && dist > 2.6) return;
+  if (X.w === 3 && X.still < 0.2 && dist > 12) return;
+  if (X.w === 2 && X.burst >= X.bl) { X.burst = 0; X.bl = 3 + (Math.random() * 3 | 0); X.bp = 0.2 + Math.random() * 0.25 + (dist > 40 ? 0.2 : 0); return; }
+  if (dist > 14 && spd > 2.2 && X.w !== 3 && Math.random() < 0.8) return;
+  X.nf = w.rate * (0.9 + Math.random() * 0.2); X.mag[X.w]--; X.burst++;
+  let pr = XC.acc * w.ac;
+  if (X.w === 2) pr *= Math.max(0.3, 1 - dist / 115) * Math.max(0.55, 1 - 0.07 * X.burst);
+  else if (X.w === 1) pr *= Math.max(0.25, 1 - dist / 60);
+  else if (X.w === 3) pr *= Math.max(0.75, 1 - dist / 420);
+  if (spd > 2.2) pr *= 0.5; if (X.jo > 0.05) pr *= 0.42; if (X.sl > 0) pr *= 0.55;
+  if (!t.bot) { if ((t.spd || 0) > 4) pr *= 0.72; if (t.air) pr *= 0.62; } else if (t.X) { if (t.X.sl > 0) pr *= 0.6; if (t.X.jo > 0.05) pr *= 0.5; if (t.X.mv) pr *= 0.85; }
+  pr = Math.min(0.97, pr);
+  const hit = Math.random() < pr, to = { x: t.x + (hit ? 0 : (Math.random() - 0.5) * 3), y: t.y + 1.2 + (hit ? 0 : (Math.random() - 0.5) * 2), z: t.z + (hit ? 0 : (Math.random() - 0.5) * 3) };
+  all({ t: 'bs', id: b.id, x: r1(to.x), y: r1(to.y), z: r1(to.z) });
+  if (hit) { const hs = Math.random() < XC.hs * (spd < 1 ? 1 : 0.55) * (X.w === 3 ? 1.2 : 1); damage(b, t, Math.round(w.dmg * (hs ? 3 : 1)), w.n, hs); }
+}
+function xMove(b, dx, dz, spd, dt) {
+  const l = Math.hypot(dx, dz); if (l < 1e-6) return false; dx /= l; dz /= l;
+  const nx = b.x + dx * spd * dt, nz = b.z + dz * spd * dt;
+  if (solidPt(nx, b.y + 0.5, nz) || solidPt(nx, b.y + 1.3, nz) || !xHere(nx, nz, b.y)) return false;
+  b.x = nx; b.z = nz; const i = navAt(b.x, b.z, b.y); if (i >= 0) b.y += (NAV.y[i] - b.y) * Math.min(1, 12 * dt); return true;
+}
+function xGo(b, g, sp, dt) {                                // segue o caminho de navegação até g
+  if (!b.path || (b.rp -= dt) <= 0 || !b.pg || Math.hypot(b.pg.x - g.x, b.pg.z - g.z) > 3) { b.path = navPath(b, g); b.rp = 3; b.pg = { x: g.x, z: g.z }; }
+  let w = b.path[0]; while (w && Math.hypot(w.x - b.x, w.z - b.z) < 0.5) { b.path.shift(); w = b.path[0]; }
+  if (!w) return false;
+  const dx = w.x - b.x, dz = w.z - b.z, dd = Math.hypot(dx, dz), st = Math.min(sp * dt, dd);
+  b.x += dx / dd * st; b.z += dz / dd * st; b.yaw = Math.atan2(-dx, -dz);
+  const i = navAt(b.x, b.z, b.y); if (i >= 0) b.y += (NAV.y[i] - b.y) * Math.min(1, 12 * dt); return true;
+}
+function xSlide(b, dx, dz) {
+  for (let s = 1; s <= 4; s++) { const nx = b.x + dx * s, nz = b.z + dz * s; if (solidPt(nx, b.y + 0.5, nz) || solidPt(nx, b.y + 1.3, nz) || !xHere(nx, nz, b.y)) return false; }
+  b.X.sl = XC.slideT; b.X.sdx = dx; b.X.sdz = dz; b.X.cd.s = 2.4 + Math.random() * 1.2; return true;
+}
+function xFight(b, dt, t) {
+  const X = b.X, ax = t.x - b.x, az = t.z - b.z, dist = Math.hypot(ax, az) || 1, ux = ax / dist, uz = az / dist;
+  b.yaw = Math.atan2(-ax, -az); X.lastFight = XCLK; b.react -= dt; xWeapon(b, dist);
+  const aimed = xAimed(t, b), grounded = X.jo <= 0.001 && X.jv === 0, adv = (b.team === 'T' && G.b.s === 'idle') || (b.team === 'CT' && G.b.s === 'planted');
+  let moved = false;
+  if (X.sl > 0) moved = true;
+  else {
+    if (b.hp < 45 && !X.retreat) X.retreat = XCLK + 3;
+    if (X.retreat && XCLK < X.retreat && X.hold) { xGo(b, X.hold, XC.run, dt); moved = true;
+      if (dist > 7 && X.cd.s <= 0 && grounded && aimed && Math.random() < 2 * dt) { const l = Math.hypot(X.hold.x - b.x, X.hold.z - b.z) || 1; xSlide(b, (X.hold.x - b.x) / l, (X.hold.z - b.z) / l); } }
+    else {
+      if (aimed && dist > 7 && grounded && X.cd.j <= 0 && Math.random() < 3 * dt) { X.jv = XC.jump; X.cd.j = 0.9 + Math.random() * 0.8; }
+      if (X.cd.s <= 0 && grounded && dist > 6 && dist < 24 && (X.r === 'entry' || X.r === 'aggr' || aimed) && Math.random() < (aimed ? 1.2 : 0.6) * dt) {
+        const sg = Math.random() < 0.5 ? -1 : 1, fw = (X.r === 'entry' || X.r === 'aggr') ? 0.55 : -0.1; const sx = -uz * sg + ux * fw, sz = ux * sg + uz * fw, l = Math.hypot(sx, sz); xSlide(b, sx / l, sz / l); }
+      if (X.sl <= 0) {
+        const far = dist > 24 && (X.r === 'anchor' || X.r === 'amb' || X.w === 3);
+        if (far && !aimed) X.still += dt;
+        else { X.pk -= dt; if (X.pk <= 0) { if (X.mv) { X.mv = false; X.pk = 0.16 + Math.random() * 0.14; } else { X.mv = true; X.pk = 0.3 + Math.random() * 0.35; X.sd = -X.sd; } }
+          if (X.mv) { moved = xMove(b, -uz * X.sd, ux * X.sd, 3.4, dt); if (!moved) X.sd = -X.sd; }
+          else if (adv && dist > 14) moved = xMove(b, ux, uz, 3.2, dt); }
+      } } }
+  if (!moved || X.spd < 0.6) X.still += dt; else X.still = 0;
+  xShoot(b, t, dist, X.spd);
+}
+function xPost(b) { const X = b.X; if (X.post) return X.post; const bo = { x: G.b.x, y: G.b.y, z: G.b.z };
+  for (let k = 0; k < 24; k++) { const s = xFree(bo.x, bo.z, 14); if (Math.hypot(s.x - bo.x, s.z - bo.z) > 5 && los(xEye(s), xEye(bo, 0.8))) return X.post = s; } return X.post = xFree(bo.x, bo.z, 8); }
+function xStaging(b) { const X = b.X; if (X.rt) return X.rt; const bo = { x: G.b.x, y: G.b.y, z: G.b.z };
+  for (let k = 0; k < 30; k++) { const s = xFree(bo.x, bo.z, 24), dd = Math.hypot(s.x - bo.x, s.z - bo.z); if (dd > 12 && dd < 24 && !los(xEye(s), xEye(bo, 0.8))) return X.rt = s; } return X.rt = xFree(bo.x, bo.z, 16); }
+const xSiteC = st => { const g = XGEO.sites.find(s => s.st === st); return g ? g.c : siteC(st); };
+function xObj(b, dt, el, intel) {
+  const X = b.X, o = { g: null, sp: XC.run, still: false, use: false }, near = (q, r) => Math.hypot(q.x - b.x, q.z - b.z) < r;
+  const hot = intel && XCLK - intel.t < 5, hotNear = hot && Math.hypot(intel.x - b.x, intel.z - b.z) < 22 && el < 85;
+  if (b.team === 'T') {
+    if (G.b.s === 'idle') {
+      const carrier = xAlive('T')[0];
+      if (el < X.tx) { const s = X.stage || X.goal; if (s) { o.g = s; o.sp = XC.walk + 0.8; if (near(s, 1.6)) { o.g = null; o.still = true; } } }
+      else {
+        if (X.lane && !X.laneDone) { o.g = X.lane; if (near(X.lane, 2.5)) X.laneDone = true; }
+        else { o.g = carrier === b ? xSiteC(X.site) : X.goal; if (X.r === 'lurk' && el < X.tx + 25 && X.goal) { o.g = X.goal; o.sp = XC.walk; } }
+        if (carrier === b && siteAt(b) && !hotNear) { o.still = true; o.use = true; } else if (carrier === b && siteAt(b)) o.still = true;
+      }
+    } else if (G.b.s === 'planted') { const s = xPost(b); o.g = s; o.sp = XC.walk + 1; if (near(s, 1.5)) { o.g = null; o.still = true; } }
+    else o.still = true;
+  } else {
+    if (G.b.s === 'planted') {
+      const T = XTP.CT, st = xStaging(b), alive = xAlive('CT');
+      if (!T.go) { o.g = st; if (near(st, 2)) { o.g = null; o.still = true; }
+        const ready = alive.filter(q => q.X && q.X.rt && Math.hypot(q.X.rt.x - q.x, q.X.rt.z - q.z) < 4).length;
+        if (ready >= Math.min(3, alive.length) || G.b.t < 24) T.go = true; }
+      else {
+        const defuser = alive.slice().sort((a, c) => Math.hypot(a.x - G.b.x, a.z - G.b.z) - Math.hypot(c.x - G.b.x, c.z - G.b.z))[0], dB = Math.hypot(G.b.x - b.x, G.b.z - b.z);
+        if (b === defuser || alive.length === 1) { o.g = { x: G.b.x, y: G.b.y, z: G.b.z }; if (dB < 1.5) { o.g = null; o.still = true; o.use = true; } }
+        else { const s = X.goal2 = X.goal2 || xFree(G.b.x, G.b.z, 9); o.g = s; if (near(s, 2)) { o.g = null; o.still = true; } }
+      }
+    } else if (G.b.s === 'idle') {
+      if (X.r === 'rover' && hot) { const best = XGEO.sites.slice().sort((a, c) => Math.hypot(a.c.x - intel.x, a.c.z - intel.z) - Math.hypot(c.c.x - intel.x, c.c.z - intel.z))[0]; X.site = best.st; X.hold = best.hold[0]; X.goal = X.hold; X.watch = best.stage; }
+      if (X.r === 'aggr' && (el > X.tx || b.hp < 60) && X.back) { X.goal = X.back; X.stage = X.back; X.r = 'anchor'; }
+      const g = X.goal; if (g) { o.g = g; o.sp = X.r === 'aggr' ? XC.run : XC.walk + 1; if (near(g, 1.5)) { o.g = null; o.still = true; } }
+    } else o.still = true;
+  }
+  if (o.still && !hot && X.watch) b.yaw = Math.atan2(-(X.watch.x - b.x), -(X.watch.z - b.z));
+  else if (o.still && hot) b.yaw = Math.atan2(-(intel.x - b.x), -(intel.z - b.z));
+  return o;
+}
+function xTick(dt) {
+  if (!XPLANNED) xPlan();
+  xObserve(dt);
+  const el = LIVE_S - G.t;
+  players.forEach(b => {
+    if (!b.bot || b.hp <= 0 || !b.X) return;
+    const X = b.X; b.y -= X.jo;
+    X.spd = Math.hypot(b.x - X.px, b.z - X.pz) / Math.max(dt, 1e-3); X.px = b.x; X.pz = b.z;
+    X.cd.j -= dt; X.cd.s -= dt; X.rl = Math.max(0, X.rl - dt); X.sw = Math.max(0, X.sw - dt); X.nf = Math.max(0, X.nf - dt); X.bp = Math.max(0, X.bp - dt); X.hurtT = Math.max(0, X.hurtT - dt);
+    if (X.pend >= 0 && X.rl <= 0) { X.mag[X.pend] = XC.W[X.pend].mag; X.pend = -1; }
+    if (b.hp < X.lastHp) X.hurtT = 1.5; X.lastHp = b.hp;
+    b.th -= dt;
+    if (b.th <= 0) { b.th = 0.12; let best = null, bd = 95; const eye = { x: b.x, y: b.y + 1.5, z: b.z };
+      players.forEach(o => { if (o.team === b.team || o.hp <= 0) return; const d = Math.hypot(o.x - b.x, o.z - b.z); if (d < bd && los(eye, { x: o.x, y: o.y + 1.3, z: o.z })) { bd = d; best = o; } });
+      const prepared = b.last && b.seen > 0;
+      if (best) { if (b.tgt !== best.id) b.react = XC.react * (0.7 + Math.random() * 0.6) * (X.hurtT > 0 ? 0.6 : 1) * (prepared ? 0.6 : 1); b.tgt = best.id; b.vis = true; b.seen = 3; b.last = { x: best.x, y: best.y, z: best.z }; xReport(b.team, best.x, best.z, best.y); }
+      else { b.vis = false; b.seen -= 0.12; if (b.seen <= 0) b.tgt = null;
+        if (X.hurtT > 1.2 && !b.tgt) { let nb = null, nd = 60; players.forEach(o => { if (o.team !== b.team && o.hp > 0) { const dd = Math.hypot(o.x - b.x, o.z - b.z); if (dd < nd) { nd = dd; nb = o; } } }); if (nb) { b.last = { x: nb.x, y: nb.y, z: nb.z }; b.seen = 2; xReport(b.team, nb.x, nb.z, nb.y); } } } }
+    const t = b.tgt && players.get(b.tgt), fighting = !!(t && t.hp > 0 && b.vis);
+    if (!fighting) { X.idle += dt; if (X.idle > 2.2) { for (let i = 1; i < 4; i++) X.mag[i] = XC.W[i].mag; X.pend = -1; X.rl = 0; X.retreat = 0; }
+      const prim = X.has[3] ? 3 : 2; if (X.w !== prim && X.sw <= 0 && XCLK - X.lastFight > 1.5) { X.w = prim; X.sw = 0.4; } } else X.idle = 0;
+    const intel = xIntel(b.team, 8); let o = { g: null, sp: XC.run, still: false, use: false };
+    if (fighting) { b.use = false; b.prog = 0; xFight(b, dt, t); }
+    else {
+      X.still = X.spd < 0.6 ? X.still + dt : 0;
+      if (t && t.hp > 0 && b.last && b.seen > 0 && (X.r === 'entry' || X.r === 'aggr' || X.r === 'sup' || X.r === 'lurk')) { o.g = b.last; o.sp = XC.walk; }
+      else o = xObj(b, dt, el, intel);
+      if (X.r !== 'entry' && X.sl <= 0 && t && b.last && (X.r === 'anchor' || X.r === 'amb')) { o.still = true; o.g = null; b.yaw = Math.atan2(-(b.last.x - b.x), -(b.last.z - b.z)); }
+      b.use = !!o.use; if (!o.use) b.prog = 0;
+    }
+    if (X.sl > 0) { const k = X.sl / XC.slideT; if (!xMove(b, X.sdx, X.sdz, XC.slideSp * (0.35 + 0.65 * k), dt)) X.sl = 0; else X.sl -= dt; }
+    else if (!fighting && o.g && !o.still) { let sp = o.sp; if (XCLK - X.lastFight > 4 && !b.tgt) sp *= 1.1; xGo(b, o.g, sp, dt); }
+    if (X.jv !== 0 || X.jo > 0) { X.jv -= 22 * dt; X.jo += X.jv * dt; if (X.jo <= 0) { X.jo = 0; X.jv = 0; } }
+    b.y += X.jo;
+  });
+  // velocidade/ar dos humanos (para a mira dos bots)
+  humans().forEach(p => { if (p.lx !== undefined) { p.spd = Math.hypot(p.x - p.lx, p.z - p.lz) / Math.max(dt, 1e-3); const i = navAt(p.x, p.z, p.y); p.air = i >= 0 && p.y - NAV.y[i] > 0.35; } p.lx = p.x; p.lz = p.z; });
+}
+
 function botsTick(dt) {
+  if (xOn()) { if (G.ph === 'live') xTick(dt); return; }   // dificuldade Extremo: IA própria
   const D = BOT_DIF[G.bd] || BOT_DIF[1];
   players.forEach(b => {
     if (!b.bot || b.hp <= 0 || G.ph !== 'live') return;
@@ -390,7 +676,7 @@ wss.on('connection', ws => {
       if (G.ph === 'lobby') { p.rd = !!m.on; lobbyMsg(); }
     } else if (m.t === 'bots') {                          // lobby: só o dono escolhe os bots
       if (G.ph === 'lobby' && p.id === hostId()) {
-        G.bd = [0, 1, 2].includes(m.d) ? m.d : 1; lobbyMsg();
+        G.bd = [0, 1, 2, 3].includes(m.d) ? m.d : 1; lobbyMsg();
       }
     } else if (m.t === 'addbot') {                        // lobby: (+) coloca um bot no time
       if (G.ph === 'lobby' && p.id === hostId() && NAV && (m.tm === 'T' || m.tm === 'CT') && list(m.tm).length < MAXT) {
@@ -431,7 +717,7 @@ setInterval(() => wss.clients.forEach(c => {
 setInterval(() => {
   gameTick();
   all({ t: 'snap', g: gstate(), p: [...players.values()].map(p =>
-    ({ id: p.id, n: p.name, tm: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, hp: p.hp, arm: p.arm, k: p.k, d: p.d })) });
+    ({ id: p.id, n: p.name, tm: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, hp: p.hp, arm: p.arm, k: p.k, d: p.d, sl: p.X && p.X.sl > 0 ? 1 : 0 })) });
 }, 50);
 
 srv.listen(PORT, '0.0.0.0', () => {
