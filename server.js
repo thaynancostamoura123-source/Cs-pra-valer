@@ -115,7 +115,7 @@ const srv = http.createServer((q, r) => {
 const wss = new WebSocketServer({ server: srv });
 
 // ===== Modo bomba online: o SERVIDOR manda nas rodadas, no relógio, na bomba e no placar =====
-const WP = [{ n: 'Faca', dmg: 45, rate: 0.55, rng: 2.6 }, { n: 'Pistola', dmg: 25, rate: 0.2, rng: 120 },
+const WP = [{ n: 'Faca', dmg: 45, rate: 0.55, rng: 2.6 }, { n: 'Colt 1911', dmg: 32, rate: 0.22, rng: 120 },
             { n: 'Rifle', dmg: 30, rate: 0.1, rng: 150 }, { n: 'Sniper', dmg: 110, rate: 1.3, rng: 250 },
             // armas novas (mesma ordem da tabela W do jogo); pel = projéteis por tiro (escopetas)
             { n: 'Colt 1911', dmg: 32, rate: 0.22, rng: 120 }, { n: 'Colt SAA', dmg: 65, rate: 0.75, rng: 130 },
@@ -146,6 +146,7 @@ function damage(p, v, dm, wname, hs) {                  // aplica dano (com cole
   const a = Math.min(v.arm, dm * 0.5); v.arm -= a; v.hp = Math.max(0, v.hp - (dm - a));
   if (v.hp <= 0) {
     v.d++; p.k++; v.use = false; v.prog = 0; xKill(v);
+    if (p.bot && p.B && v !== p) p.B.mon = Math.min(16000, p.B.mon + 300);
     all({ t: 'kill', by: p.id, vic: v.id, w: wname, hs: !!hs });
     checkElim();
   }
@@ -159,17 +160,20 @@ function startRound(o) {
   const sp = { T: shuffled('T'), CT: shuffled('CT') }, ix = { T: 0, CT: 0 };
   players.forEach(p => {
     if (full || (p.hp <= 0 && !wait)) p.arm = 0;         // quem morreu perde o colete
-    if (full) { p.k = 0; p.d = 0; }
+    if (full) { p.k = 0; p.d = 0; if (p.bot) p.B = null; }
     p.hp = 100; p.use = false; p.prog = 0; p.guard = false; p.defuse = false;
     const a = sp[p.team];
     if (p.bot) { botRound(p, a.length ? a[ix[p.team]++ % a.length] : -1); return; }
     send(p.ws, { t: 'round', team: p.team, sp: a.length ? a[ix[p.team]++ % a.length] : -1,
                  ph: G.ph, full, swap: !!o.swap, g: gstate() });
   });
+  if (full) { BLS.T = 0; BLS.CT = 0; }
+  botBuyAll();
   XPLANNED = false; if (xOn() && !wait) xPlan();
 }
 function roundEnd(w, why) {
   if (G.ph !== 'live') return;
+  botRoundEnd(w);
   xLearn(w);
   G.ph = 'end'; G.t = END_S; G.s[w]++;
   G.over = G.s[w] >= WIN_R || G.n >= MAX_R;
@@ -317,8 +321,76 @@ function botRound(b, sp) {                                // início de rodada: 
 // Armas por distância, pulo/deslize para desviar, formações (espalhar, flanco, emboscada), comunicação de time
 // e aprendizado persistente (ai-memory.json): estratégias que vencem, onde os humanos jogam, onde os bots morrem.
 const XC = { acc: 0.6, react: 0.15, hs: 0.25, walk: 4.4, run: 6.2, jump: 6.8, slideSp: 9.5, slideT: 0.7,
-  W: [{ n: 'Faca', rate: 0.55, dmg: 45, mag: 99, ac: 1, sw: 0.3, rl: 0 }, { n: 'Pistola', rate: 0.18, dmg: 22, mag: 12, ac: 0.85, sw: 0.3, rl: 1.5 },
+  W: [{ n: 'Faca', rate: 0.55, dmg: 45, mag: 99, ac: 1, sw: 0.3, rl: 0 }, { n: 'Colt 1911', rate: 0.22, dmg: 28, mag: 7, ac: 0.92, sw: 0.3, rl: 1.6 },
       { n: 'Rifle', rate: 0.1, dmg: 26, mag: 30, ac: 1, sw: 0.45, rl: 2.2 }, { n: 'Sniper', rate: 1.25, dmg: 105, mag: 5, ac: 1.2, sw: 0.7, rl: 2.6 }] };
+// ===== Compras dos bots =====
+// Cada bot tem dinheiro próprio (800 no início da partida, +300 por abate, prêmio no fim da rodada). A cada rodada ele
+// escolhe o que comprar por CUSTO-BENEFÍCIO: arma principal (varia entre bots e entre rodadas), pistola melhor,
+// kit de desarme (CT) e granadas (fumaça, flash, explosiva) que o time ainda precisa. Quem morre perde o equipamento.
+const BW={
+ 1:{n:'Colt 1911',k:'s',c:'pistol',p:0,dmg:28,rate:0.22,mag:7,rl:1.6,ac:0.92,sw:0.3,lo:0,hi:35,fo:60,val:3.0},
+ 5:{n:'Colt SAA',k:'s',c:'pistol',p:700,dmg:57,rate:0.75,mag:6,rl:2.6,ac:0.95,sw:0.35,lo:0,hi:45,fo:80,val:4.0},
+ 6:{n:'MP5',k:'p',c:'smg',p:1500,dmg:19,rate:0.075,mag:30,rl:2.0,ac:0.92,sw:0.35,lo:0,hi:32,fo:70,val:4.3},
+ 11:{n:'Mossberg 500',k:'p',c:'sg',p:1200,dmg:13,pel:8,rate:0.9,mag:8,rl:3.0,ac:0.9,sw:0.5,lo:0,hi:14,fo:30,val:4.0},
+ 12:{n:'Remington 870',k:'p',c:'sg',p:1700,dmg:16,pel:8,rate:0.85,mag:6,rl:2.8,ac:0.9,sw:0.5,lo:0,hi:17,fo:34,val:4.4},
+ 8:{n:'AK-47',k:'p',c:'rifle',p:2500,dmg:32,rate:0.1,mag:30,rl:2.4,ac:1.0,sw:0.45,lo:6,hi:70,fo:115,val:6.8},
+ 2:{n:'Rifle',k:'p',c:'rifle',p:2700,dmg:26,rate:0.1,mag:30,rl:2.2,ac:1.0,sw:0.45,lo:6,hi:70,fo:115,val:6.0},
+ 7:{n:'M4A1',k:'p',c:'rifle',p:3100,dmg:26,rate:0.09,mag:30,rl:2.3,ac:1.03,sw:0.45,lo:6,hi:75,fo:120,val:7.0},
+ 9:{n:'SCAR-H',k:'p',c:'rifle',p:4200,dmg:35,rate:0.11,mag:20,rl:2.6,ac:1.03,sw:0.5,lo:8,hi:85,fo:135,val:7.4},
+ 10:{n:'M249 SAW',k:'p',c:'lmg',p:5200,dmg:25,rate:0.075,mag:100,rl:5.0,ac:0.93,sw:0.7,lo:4,hi:60,fo:100,val:6.2},
+ 14:{n:'Dragunov SVD',k:'n',c:'dmr',p:4300,dmg:66,rate:0.38,mag:10,rl:3.4,ac:1.1,sw:0.6,lo:16,hi:140,fo:420,val:6.8},
+ 13:{n:'Sniper Bolt',k:'n',c:'snipe',p:3500,dmg:109,rate:1.45,mag:5,rl:3.2,ac:1.2,sw:0.7,lo:14,hi:200,fo:420,val:7.0},
+ 3:{n:'Sniper',k:'n',c:'snipe',p:4750,dmg:105,rate:1.25,mag:5,rl:2.6,ac:1.2,sw:0.7,lo:14,hi:200,fo:420,val:7.2}};
+const BG={s:{p:300,max:1},f:{p:200,max:2},h:{p:300,max:1}};
+const BSTY={balanced:{},rifler:{rifle:1.35,smg:0.8,sg:0.6,lmg:0.9,dmr:0.9,snipe:0.5},rusher:{smg:1.6,sg:1.5,rifle:0.95,lmg:0.7,dmr:0.5,snipe:0.2},
+ sniper:{snipe:1.8,dmr:1.5,rifle:0.9,smg:0.6,sg:0.4,lmg:0.6},support:{lmg:1.7,rifle:1.0,smg:1.0,sg:0.9,dmr:0.8,snipe:0.6}};
+const BE={ls:{T:0,CT:0}};
+function bbNew(){const r=Math.random();return {mon:800,pw:0,sc:1,gs:{s:0,f:0,h:0},kit:false,hist:[],sty:r<0.3?'balanced':r<0.6?'rifler':r<0.75?'rusher':r<0.85?'sniper':'support'};}
+function bbFit(w,d){if(d<w.lo)return 0.55+0.45*d/Math.max(1,w.lo);if(d<=w.hi)return 1;return Math.max(0.1,1-(d-w.hi)/w.hi);}
+function bbPick(B,dist){const s=BW[B.sc]||BW[1],p=B.pw?BW[B.pw]:null;if(!p)return s;if(p.k==='n'&&dist<9)return s;return(bbFit(p,dist)<0.3&&bbFit(s,dist)>0.6)?s:p;}
+function bbDmg(w,dist){return w.dmg*(w.pel?Math.max(1,Math.round(w.pel*Math.max(0,1-dist/(w.hi*1.25)))):1)/26;}
+// compra de um bot; mates = Bs dos colegas que já compraram nesta rodada; ls = derrotas seguidas do time; util = bot usa granadas
+function bbBuy(B,tm,mates,ls,util){
+ const st=BSTY[B.sty]||{},cur=B.pw?BW[B.pw]:null;
+ // 1) arma principal: só se não tem (morreu) ou se tem uma fraca e está rico
+ if(!cur||(cur.val<5&&B.mon>=4800&&Math.random()<0.5)){
+  const cnt={},sn=mates.filter(function(o){return o.pw&&BW[o.pw].k==='n';}).length;
+  mates.forEach(function(o){if(o.pw)cnt[o.pw]=(cnt[o.pw]||0)+1;});
+  const save=B.mon<2000&&Math.random()<(ls>=2?0.15:0.6);          // economiza em vez de comprar arma fraca
+  let best=0,bs=0;
+  if(!save)Object.keys(BW).forEach(function(k){const i=+k,w=BW[i];if(w.k==='s'||w.p>B.mon)return;
+   const eff=w.p*Math.min(1,3500/Math.max(B.mon,1500));              // rico: o preço pesa menos
+   let s=(w.val-3)/(eff/1000+0.8)*(st[w.c]||1)/(1+0.6*(cnt[i]||0));  // ganho sobre a pistola / custo; evita time todo igual
+   s/=1+0.4*B.hist.filter(function(x){return x===i;}).length;          // evita repetir a própria arma
+   if(w.k==='n'&&sn>=1)s*=0.06;                                       // no máximo 1 atirador de elite por time
+   s*=0.85+Math.random()*0.3;if(s>bs){bs=s;best=i;}});
+  if(best){B.mon-=BW[best].p;B.pw=best;}}
+ // 2) kit de desarme (CT)
+ if(tm==='CT'&&!B.kit&&B.mon>=400&&(B.pw||B.mon>=900)&&Math.random()<0.8){B.kit=true;B.mon-=400;}
+ // 3) granadas: só o que o time ainda precisa, pelo melhor benefício/preço
+ if(util&&(B.pw||B.mon>=900)){
+  const need=tm==='T'?{s:2,f:3,h:2}:{s:2,f:2,h:2},has={s:0,f:0,h:0},base={s:2.4,f:2.2,h:1.9},side=tm==='T'?{s:1.1,f:1.2,h:0.9}:{s:0.9,f:0.8,h:1.15},sup=B.sty==='support'?1.3:1;
+  mates.forEach(function(o){['s','f','h'].forEach(function(k){has[k]+=o.gs[k];});});
+  const maxN=B.pw?4:1;
+  for(let n=0;n<maxN;n++){let bk=null,bs=0;
+   ['s','f','h'].forEach(function(k){const g=BG[k];if(B.mon<g.p||B.gs[k]>=g.max)return;
+    const s=base[k]*side[k]*Math.max(0.1,1-has[k]/need[k])*sup*(B.gs[k]>0?0.5:1)*(0.8+Math.random()*0.4)/(g.p/1000+0.5);
+    if(s>bs){bs=s;bk=k;}});
+   if(!bk||bs<1.5)break;B.gs[bk]++;has[bk]++;B.mon-=BG[bk].p;}}
+ // 4) pistola melhor, se sobrou bastante dinheiro
+ if(B.sc===1&&B.mon>=2200&&Math.random()<0.5){B.sc=5;B.mon-=700;}
+ if(B.pw){B.hist.push(B.pw);if(B.hist.length>3)B.hist.shift();}}
+function bbEnd(B,won,alive,ls){
+ if(!alive){B.pw=0;B.sc=1;B.gs={s:0,f:0,h:0};B.kit=false;}
+ B.mon=Math.min(16000,B.mon+(won?3250:1400+500*Math.min(4,ls||0)));}
+
+const BLS = BE.ls;
+function botBuyAll() { ['T', 'CT'].forEach(tm => { const mates = []; [...players.values()].filter(p => p.bot && p.team === tm).forEach(b => { if (!b.B) b.B = bbNew(); bbBuy(b.B, tm, mates, BLS[tm], xOn()); mates.push(b.B); }); }); }
+function botRoundEnd(w) { players.forEach(p => { if (p.bot && p.B) bbEnd(p.B, p.team === w, p.hp > 0, BLS[p.team]); }); ['T', 'CT'].forEach(tm => { BLS[tm] = tm === w ? 0 : Math.min(4, BLS[tm] + 1); }); }
+function xLoad(b) { const X = b.X, B = b.B || (b.B = bbNew()), sec = BW[B.sc] || BW[1], pw = B.pw ? BW[B.pw] : null;
+  X.W = XC.W.slice(); X.W[1] = sec; X.has = [true, true, false, false]; X.mag = [99, sec.mag, 30, 5]; X.w = 1;
+  if (pw) { const sl = pw.k === 'n' ? 3 : 2; X.W[sl] = pw; X.has[sl] = true; X.mag[sl] = pw.mag; X.w = sl; }
+  X.gr = B.gs; b.kit = b.team === 'CT' ? B.kit : false; }
 const XFILE = path.join(__dirname, 'ai-memory.json');
 let XM = null, XGEO = null, XCLK = 0, XACC = 0, XREC = { fast: false }, XTP = { T: null, CT: null }, XINT = { T: [], CT: [] }, XPLANNED = false;
 const xOn = () => G.bd === 3 && !!NAV && !!MAPJ;
@@ -400,7 +472,7 @@ function xObserve(dt) {                                   // aprende como os hum
   });
 }
 function xNewX() { return { r: '', site: null, goal: null, stage: null, watch: null, tx: 0, lane: null, laneDone: false, hold: null, post: null, rt: null,
-  w: 2, mag: [99, 12, 30, 5], has: [true, true, true, false], rl: 0, sw: 0, nf: 0, burst: 0, bl: 4, bp: 0, idle: 0, pend: -1, jo: 0, jv: 0, cd: { j: 0, s: 0 }, sl: 0, sdx: 0, sdz: 0,
+  w: 1, mag: [99, 7, 30, 5], has: [true, true, false, false], W: XC.W.slice(), gr: { s: 0, f: 0, h: 0 }, rl: 0, sw: 0, nf: 0, burst: 0, bl: 4, bp: 0, idle: 0, pend: -1, jo: 0, jv: 0, cd: { j: 0, s: 0 }, sl: 0, sdx: 0, sdz: 0,
   pk: 0, mv: false, sd: 1, still: 0, lastHp: 100, hurtT: 0, lastFight: -99, spd: 0, px: 0, pz: 0, back: null }; }
 const xSpread = (S, i, n, r) => { const an = (i / Math.max(1, n)) * 6.2832 + Math.random() * 0.6; return xFree(S.c.x + Math.cos(an) * (r || 4), S.c.z + Math.sin(an) * (r || 4), 2.5); };
 function xPlan() {
@@ -409,8 +481,7 @@ function xPlan() {
   ['T', 'CT'].forEach(tm => {
     const bots = xShuf(xAlive(tm)); if (!bots.length) return;
     bots.forEach(b => { b.X = xNewX(); b.tgt = null; b.path = null; b.vis = false; b.seen = 0; b.react = 0; b.th = Math.random() * 0.2; b.last = null; b.rp = 0; });
-    const sn = Math.random() < 0.55 ? bots[0] : null;
-    bots.forEach(b => { if (sn === b) { b.X.has[2] = false; b.X.has[3] = true; b.X.w = 3; } b.kit = true; });
+    bots.forEach(b => xLoad(b));
     const nm = xChoose(tm); XTP[tm] = { name: nm, go: false };
     if (tm === 'T') xPlanT(bots, nm, geo); else xPlanCT(bots, nm, geo);
   });
@@ -444,35 +515,37 @@ function xPlanCT(bots, nm, geo) {
 }
 // ---------- luta e movimento ----------
 function xWeapon(b, dist) {
-  const X = b.X, has = X.has; let want = has[3] && dist > 12 ? 3 : (has[2] ? 2 : 1);
-  if (X.w === 3 && dist < 9) want = has[2] ? 2 : 1;
-  if (dist < 1.8 && X.mag[1] <= 0 && X.mag[2] <= 0) want = 0;
+  const X = b.X, has = X.has; let want = has[3] ? 3 : (has[2] ? 2 : 1);
+  if (want > 1) { if (want === 3 && dist < 9) want = 1; else if (bbFit(X.W[want], dist) < 0.3 && bbFit(X.W[1], dist) > 0.6) want = 1; }   // sniper perto / escopeta longe: pistola
+  if (dist < 1.8 && X.mag[1] <= 0 && (!has[2] || X.mag[2] <= 0) && (!has[3] || X.mag[3] <= 0)) want = 0;
   if (X.mag[want] <= 0 && X.pend !== want) { const alt = [2, 1, 3, 0].find(i => has[i] && X.mag[i] > 0 && (i !== 0 || dist < 3) && (i !== 3 || dist > 14)); if (alt !== undefined) want = alt; }
-  if (want !== X.w && X.sw <= 0) { X.w = want; X.sw = XC.W[want].sw; X.burst = 0; }
+  if (want !== X.w && X.sw <= 0) { X.w = want; X.sw = X.W[want].sw; X.burst = 0; }
 }
 function xAimed(t, b) {                                    // o inimigo está mirando em mim? (só sabemos a direção horizontal)
   const fx = -Math.sin(t.yaw), fz = -Math.cos(t.yaw), qx = b.x - t.x, qz = b.z - t.z, l = Math.hypot(qx, qz) || 1;
   return (fx * qx + fz * qz) / l > 0.985;
 }
 function xShoot(b, t, dist, spd) {
-  const X = b.X, w = XC.W[X.w];
+  const X = b.X, w = X.W[X.w];
   if (X.sw > 0 || X.rl > 0 || X.nf > 0 || X.bp > 0 || b.react > 0) return;
   if (X.mag[X.w] <= 0) { if (X.pend < 0) { X.pend = X.w; X.rl = w.rl; } return; }
   if (X.w === 0 && dist > 2.6) return;
   if (X.w === 3 && X.still < 0.2 && dist > 12) return;
-  if (X.w === 2 && X.burst >= X.bl) { X.burst = 0; X.bl = 3 + (Math.random() * 3 | 0); X.bp = 0.2 + Math.random() * 0.25 + (dist > 40 ? 0.2 : 0); return; }
+  if (X.w === 2 && !w.pel && X.burst >= X.bl) { X.burst = 0; X.bl = 3 + (Math.random() * 3 | 0); X.bp = 0.2 + Math.random() * 0.25 + (dist > 40 ? 0.2 : 0); return; }
   if (dist > 14 && spd > 2.2 && X.w !== 3 && Math.random() < 0.8) return;
   X.nf = w.rate * (0.9 + Math.random() * 0.2); X.mag[X.w]--; X.burst++;
   let pr = XC.acc * w.ac;
-  if (X.w === 2) pr *= Math.max(0.3, 1 - dist / 115) * Math.max(0.55, 1 - 0.07 * X.burst);
-  else if (X.w === 1) pr *= Math.max(0.25, 1 - dist / 60);
+  let dmu = 1;
+  if (w.pel) { const f = Math.max(0, 1 - dist / (w.hi * 1.25)); pr *= Math.min(1, 0.2 + f * 1.1); dmu = Math.max(1, Math.round(w.pel * f)); }
+  else if (X.w === 2) pr *= Math.max(0.3, 1 - dist / (w.fo || 115)) * Math.max(0.55, 1 - 0.07 * X.burst);
+  else if (X.w === 1) pr *= Math.max(0.25, 1 - dist / (w.fo || 60));
   else if (X.w === 3) pr *= Math.max(0.75, 1 - dist / 420);
   if (spd > 2.2) pr *= 0.5; if (X.jo > 0.05) pr *= 0.42; if (X.sl > 0) pr *= 0.55;
   if (!t.bot) { if ((t.spd || 0) > 4) pr *= 0.72; if (t.air) pr *= 0.62; } else if (t.X) { if (t.X.sl > 0) pr *= 0.6; if (t.X.jo > 0.05) pr *= 0.5; if (t.X.mv) pr *= 0.85; }
   pr = Math.min(0.97, pr);
   const hit = Math.random() < pr, to = { x: t.x + (hit ? 0 : (Math.random() - 0.5) * 3), y: t.y + 1.2 + (hit ? 0 : (Math.random() - 0.5) * 2), z: t.z + (hit ? 0 : (Math.random() - 0.5) * 3) };
   all({ t: 'bs', id: b.id, x: r1(to.x), y: r1(to.y), z: r1(to.z) });
-  if (hit) { const hs = Math.random() < XC.hs * (spd < 1 ? 1 : 0.55) * (X.w === 3 ? 1.2 : 1); damage(b, t, Math.round(w.dmg * (hs ? 3 : 1)), w.n, hs); }
+  if (hit) { const hs = Math.random() < XC.hs * (spd < 1 ? 1 : 0.55) * (X.w === 3 ? 1.2 : 1); damage(b, t, Math.round(w.dmg * dmu * (hs ? (w.pel ? 1.5 : 3) : 1)), w.n, hs); }
 }
 function xMove(b, dx, dz, spd, dt) {
   const l = Math.hypot(dx, dz); if (l < 1e-6) return false; dx /= l; dz /= l;
@@ -565,7 +638,7 @@ function xTick(dt) {
     const X = b.X; b.y -= X.jo;
     X.spd = Math.hypot(b.x - X.px, b.z - X.pz) / Math.max(dt, 1e-3); X.px = b.x; X.pz = b.z;
     X.cd.j -= dt; X.cd.s -= dt; X.rl = Math.max(0, X.rl - dt); X.sw = Math.max(0, X.sw - dt); X.nf = Math.max(0, X.nf - dt); X.bp = Math.max(0, X.bp - dt); X.hurtT = Math.max(0, X.hurtT - dt);
-    if (X.pend >= 0 && X.rl <= 0) { X.mag[X.pend] = XC.W[X.pend].mag; X.pend = -1; }
+    if (X.pend >= 0 && X.rl <= 0) { X.mag[X.pend] = X.W[X.pend].mag; X.pend = -1; }
     if (b.hp < X.lastHp) X.hurtT = 1.5; X.lastHp = b.hp;
     b.th -= dt;
     if (b.th <= 0) { b.th = 0.12; let best = null, bd = 95; const eye = { x: b.x, y: b.y + 1.5, z: b.z };
@@ -575,8 +648,8 @@ function xTick(dt) {
       else { b.vis = false; b.seen -= 0.12; if (b.seen <= 0) b.tgt = null;
         if (X.hurtT > 1.2 && !b.tgt) { let nb = null, nd = 60; players.forEach(o => { if (o.team !== b.team && o.hp > 0) { const dd = Math.hypot(o.x - b.x, o.z - b.z); if (dd < nd) { nd = dd; nb = o; } } }); if (nb) { b.last = { x: nb.x, y: nb.y, z: nb.z }; b.seen = 2; xReport(b.team, nb.x, nb.z, nb.y); } } } }
     const t = b.tgt && players.get(b.tgt), fighting = !!(t && t.hp > 0 && b.vis);
-    if (!fighting) { X.idle += dt; if (X.idle > 2.2) { for (let i = 1; i < 4; i++) X.mag[i] = XC.W[i].mag; X.pend = -1; X.rl = 0; X.retreat = 0; }
-      const prim = X.has[3] ? 3 : 2; if (X.w !== prim && X.sw <= 0 && XCLK - X.lastFight > 1.5) { X.w = prim; X.sw = 0.4; } } else X.idle = 0;
+    if (!fighting) { X.idle += dt; if (X.idle > 2.2) { for (let i = 1; i < 4; i++) X.mag[i] = X.W[i].mag; X.pend = -1; X.rl = 0; X.retreat = 0; }
+      const prim = X.has[3] ? 3 : (X.has[2] ? 2 : 1); if (X.w !== prim && X.sw <= 0 && XCLK - X.lastFight > 1.5) { X.w = prim; X.sw = 0.4; } } else X.idle = 0;
     const intel = xIntel(b.team, 8); let o = { g: null, sp: XC.run, still: false, use: false };
     if (fighting) { b.use = false; b.prog = 0; xFight(b, dt, t); }
     else {
@@ -612,11 +685,12 @@ function botsTick(dt) {
       b.use = false; b.prog = 0; b.yaw = Math.atan2(-(t.x - b.x), -(t.z - b.z));
       if ((b.react -= dt) > 0) return;
       if ((b.fire -= dt) > 0) return;
-      b.fire = 0.2 + Math.random() * 0.2;
-      const d = Math.hypot(t.x - b.x, t.z - b.z), hit = Math.random() < D.acc * Math.max(0.25, 1 - d / 90);
+      const d = Math.hypot(t.x - b.x, t.z - b.z), bw = b.B ? bbPick(b.B, d) : null;
+      b.fire = (0.2 + Math.random() * 0.2) * (bw ? Math.min(12, Math.max(0.7, bw.rate / 0.1)) : 1);
+      const hit = Math.random() < D.acc * Math.max(0.25, 1 - d / 90) * (bw ? Math.min(1.1, Math.sqrt(bbFit(bw, d)) * bw.ac) : 1);
       const to = { x: t.x + (hit ? 0 : (Math.random() - 0.5) * 3), y: t.y + 1.2 + (hit ? 0 : (Math.random() - 0.5) * 2), z: t.z + (hit ? 0 : (Math.random() - 0.5) * 3) };
       all({ t: 'bs', id: b.id, x: r1(to.x), y: r1(to.y), z: r1(to.z) });
-      if (hit) { const hs = Math.random() < D.hs; damage(b, t, Math.round(30 * (hs ? MUL.head : MUL.body)), 'Rifle', hs); }
+      if (hit) { const hs = Math.random() < D.hs; damage(b, t, Math.round(30 * (bw ? bbDmg(bw, d) : 1) * (hs ? (bw && bw.pel ? 1.5 : MUL.head) : MUL.body)), bw ? bw.n : 'Rifle', hs); }
       return;
     }
     // objetivo: plantar / proteger / desarmar
