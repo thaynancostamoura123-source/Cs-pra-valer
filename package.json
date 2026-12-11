@@ -1,8 +1,13 @@
 {
-  "name": "bomba-tatica-soldados3d",
+  "name": "distrito-sombrio",
   "version": "1.0.0",
   "private": true,
-  "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "dependencies": { "ws": "^8.18.0" }
+  "description": "Distrito Sombrio — terror assimétrico 1 x 5 com servidor multiplayer autoritativo (Node.js, sem dependências)",
+  "main": "servidor.js",
+  "scripts": {
+    "start": "node servidor.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
 }
