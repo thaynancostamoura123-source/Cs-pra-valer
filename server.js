@@ -21,16 +21,17 @@ const MOBILE_HEAD = `
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bomba Tática">
 <style>html,body{overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style>
 <script>
 (function(){
   if(!(('ontouchstart' in window)||navigator.maxTouchPoints>0))return;
   var wl=null;
   function go(){
-    var de=document.documentElement;
-    try{ if(!document.fullscreenElement&&de.requestFullscreen) de.requestFullscreen({navigationUI:'hide'}).then(function(){
-      try{ screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(function(){}); }catch(e){}
-    }).catch(function(){}); }catch(e){}
+    var de=document.documentElement,rf=de.requestFullscreen||de.webkitRequestFullscreen;
+    try{ if(rf&&!document.fullscreenElement&&!document.webkitFullscreenElement){ var pr=rf.call(de,{navigationUI:'hide'});
+      var lock=function(){ try{ screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(function(){}); }catch(e){} };
+      if(pr&&pr.then)pr.then(lock).catch(function(){}); else lock(); } }catch(e){}
     try{ if(navigator.wakeLock&&!wl) navigator.wakeLock.request('screen').then(function(l){wl=l;l.addEventListener('release',function(){wl=null;});}).catch(function(){}); }catch(e){}
   }
   document.addEventListener('touchend',go,{passive:true});
@@ -128,6 +129,14 @@ const MUL = { head: 4, body: 1, legs: 0.75 };
 const BUY_S = 15, LIVE_S = 115, END_S = 6, OVER_S = 8, BOMB_S = 40, PLANT_S = 3, WIN_R = 13, MAX_R = 24, BOOM_R = 40;
 const players = new Map(); let nextId = 1;
 
+// índice da arma (tabela W do cliente) que o jogador ou bot está segurando; vai no snapshot para todos verem
+const wIdx = p => {
+  if (!p.bot) return p.w | 0;
+  const B = p.B; if (!B) return 1;
+  if (p.X && p.X.w === 0) return 0;
+  if (p.X && p.X.w === 1) return B.sc || 1;
+  return B.pw || B.sc || 1;
+};
 const send = (ws, o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 const all = o => players.forEach(p => send(p.ws, o));
 
@@ -735,7 +744,7 @@ wss.on('connection', ws => {
   const nC = humans().length - nT;
   const tm0 = (G.bc.T || G.bc.CT) ? (G.bc.T >= G.bc.CT ? 'T' : 'CT') : (nT <= nC ? 'T' : 'CT');  // prefere o time com bot (substitui)
   const p = { ws, id: nextId++, team: tm0, x: 0, y: 0, z: 0, yaw: 0,
-              hp: 100, arm: 0, k: 0, d: 0, lastShot: 0, use: false, kit: false, prog: 0 };
+              hp: 100, arm: 0, k: 0, d: 0, lastShot: 0, use: false, kit: false, prog: 0, w: 1 };
   if (G.ph === 'live' || G.ph === 'end') p.hp = 0;        // quem entra no meio da rodada espera a próxima
   p.name = 'Jogador ' + p.id; p.rd = false;
   players.set(p.id, p); entraNoTime(p, tm0);
@@ -747,6 +756,7 @@ wss.on('connection', ws => {
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (m.t === 'st' && p.hp > 0) {                      // posição enviada pelo cliente
       if ([m.x, m.y, m.z, m.yaw].every(Number.isFinite)) { p.x = m.x; p.y = m.y; p.z = m.z; p.yaw = m.yaw; }
+      if (Number.isInteger(m.w) && m.w >= 0 && m.w < WP.length) p.w = m.w;   // arma na mão
     } else if (m.t === 'name') {                          // lobby: nome
       const n = String(m.n || '').replace(/[<>&"]/g, '').trim().slice(0, 16);
       if (n) { p.name = n; lobbyMsg(); }
@@ -800,7 +810,7 @@ setInterval(() => wss.clients.forEach(c => {
 setInterval(() => {
   gameTick();
   all({ t: 'snap', g: gstate(), p: [...players.values()].map(p =>
-    ({ id: p.id, n: p.name, tm: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, hp: p.hp, arm: p.arm, k: p.k, d: p.d, sl: p.X && p.X.sl > 0 ? 1 : 0 })) });
+    ({ id: p.id, n: p.name, tm: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, hp: p.hp, arm: p.arm, k: p.k, d: p.d, w: wIdx(p), sl: p.X && p.X.sl > 0 ? 1 : 0 })) });
 }, 50);
 
 srv.listen(PORT, '0.0.0.0', () => {

@@ -2,7 +2,11 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bomba Tática">
+<meta name="format-detection" content="telephone=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Bomba Tática 3D</title>
 <style>
 :root{--bg:#0f1115;--fg:#f2f2f2;--ov:rgba(10,12,16,.78);--hint:rgba(255,255,255,.75);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -171,6 +175,17 @@ caption{font-weight:700;text-align:left;padding:4px 8px}
 #lobby .lbpan .go{width:100%;margin-top:14px;padding:13px;border:0;border-radius:8px;background:#ffe14d;color:#111;font:900 17px system-ui}#lobby .lbpan .go.rd{background:#6b6b6b;color:#fff}#lobby .lbpan .go:disabled{opacity:.4}
 #lobby .lbmenu{position:absolute;flex-direction:column;gap:6px;background:#161b2e;border:1px solid #3a4566;border-radius:10px;padding:8px;width:180px;z-index:2}#lobby .lbmenu button{border:0;border-radius:8px;padding:10px;background:#30363d;color:#fff;font:600 14px system-ui;text-align:left}
 @media (max-height:430px){#lobby .lbcard{width:200px;padding:9px}#lobby .lbcard .md{font-size:17px}#lobby .jogar{padding:9px;font-size:19px}#lobby .lben{width:170px;top:46px}}
+
+/* ===== iOS / celular ===== */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;overscroll-behavior:none;touch-action:manipulation}
+input,textarea{-webkit-user-select:text;user-select:text;font-size:16px}
+canvas{-webkit-touch-callout:none;outline:none}
+#rot{position:fixed;inset:0;z-index:999;display:none;align-items:center;justify-content:center;text-align:center;background:#0f1115;color:#f2f2f2;padding:24px;line-height:1.5}
+#rot b{display:block;font-size:1.2rem;margin:10px 0 4px}#rot span{font-size:3rem;display:block}#rot small{color:rgba(255,255,255,.7)}
+@media (orientation:portrait){body.touch #rot{display:flex}}
+#iostip{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:998;display:none;max-width:min(92vw,460px);background:rgba(20,24,30,.94);border:1px solid rgba(255,255,255,.3);border-radius:12px;padding:8px 12px;font-size:.78rem;line-height:1.4;text-align:left;color:#f2f2f2}
+#iostip button{font:inherit;font-weight:700;margin-left:8px;color:#111;background:#fff;border:0;border-radius:6px;padding:4px 10px}
 </style>
 </head>
 <body>
@@ -189,12 +204,16 @@ caption{font-weight:700;text-align:left;padding:4px 8px}
   <button id="bp" class="ig" aria-label="Pausar">II</button>
   <div id="ov" class="menu"></div>
 </div>
+<div id="rot"><div><span>📱↻</span><b>Gire o aparelho para o modo paisagem</b><small>O jogo foi feito para tela deitada.</small></div></div>
+<div id="iostip">Dica iPhone/iPad: toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b> para jogar em tela cheia, sem barras do Safari.<button type="button" id="iostipok">OK</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 (function(){
 const box=document.getElementById('game'), ov=document.getElementById('ov');
+const IS_TCH=('ontouchstart' in window)||navigator.maxTouchPoints>0;
+const IS_IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 let R;
-try{ R=new THREE.WebGLRenderer({antialias:true}); }
+try{ R=new THREE.WebGLRenderer({antialias:!IS_TCH,powerPreference:'high-performance'}); }
 catch(e){ ov.innerHTML='<h1>WebGL indisponível</h1><p>Abra em outro navegador.</p>'; return; }
 box.insertBefore(R.domElement, box.firstChild);
 const cv=R.domElement;
@@ -256,7 +275,17 @@ function feed(by,vic,how,hs){const row=document.createElement('div');row.classNa
  feedEl.appendChild(row);while(feedEl.children.length>5)feedEl.firstChild.remove();setTimeout(function(){row.remove();},6000);}
 function score(by,vic,how,hs){vic.d++;if(by&&by!==vic)by.k++;feed(by,vic,how,hs);}
 function kill(o,by,how,hs){if(o.dead)return;if(by&&by.B&&by!==o)by.B.mon=Math.min(16000,by.B.mon+300);aixKill(o);o.dead=true;o.t=3;o.g.rotation.x=-1.45;score(by,o,how,hs);}
-function initAudio(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();MG=AC.createGain();MG.gain.value=CFG.vol;MG.connect(AC.destination);}catch(e){}} if(AC&&AC.state==='suspended')AC.resume();}
+function initAudio(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();MG=AC.createGain();MG.gain.value=CFG.vol;MG.connect(AC.destination);}catch(e){}} if(AC&&AC.state!=='running'){try{AC.resume();}catch(e){}}}
+// iOS: o áudio só destrava com um toque, o botão de silencioso mudo o WebAudio e o contexto fica "interrupted" ao sair do app
+(function(){
+ try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}
+ let au=null;
+ function silent(){if(au)return;try{au=new Audio('data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==');au.loop=true;au.setAttribute('playsinline','');const p=au.play();if(p&&p.catch)p.catch(function(){au=null;});}catch(e){au=null;}}
+ function wake(){silent();if(AC&&AC.state!=='running'){try{AC.resume();}catch(e){}}}
+ ['touchend','mousedown','keydown'].forEach(function(ev){document.addEventListener(ev,wake,{passive:true});});
+ document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')wake();});
+ window.addEventListener('pageshow',wake);
+})();
 function beep(f,d,ty,v,sl){if(!AC)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type=ty;o.frequency.setValueAtTime(f,t);if(sl)o.frequency.exponentialRampToValueAtTime(sl,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(0.001,t+d);o.connect(g);g.connect(MG);o.start(t);o.stop(t+d);}
 const _nb={};
 function noise(d,v,fc){if(!AC)return;const k=d+'|'+AC.sampleRate;let b=_nb[k];if(!b){const n=Math.floor(AC.sampleRate*d);b=AC.createBuffer(1,n,AC.sampleRate);const a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n);_nb[k]=b;}const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=b;f.type='lowpass';f.frequency.value=fc;g.gain.value=v;s.connect(f);f.connect(g);g.connect(MG);s.start();}
@@ -669,13 +698,32 @@ function buildSoldier(g,d,tm){
  for(const n in SOLDIER_DATA.ax){const a=SOLDIER_DATA.ax[n];S.b[n]={b:by[n],q:by[n].quaternion.clone(),ax:[new THREE.Vector3(a[0][0],a[0][1],a[0][2]),new THREE.Vector3(a[1][0],a[1][1],a[1][2]),new THREE.Vector3(a[2][0],a[2][1],a[2][2])]};}
  d.sk=S;d.lg=[{rotation:{x:0}},{rotation:{x:0}}];
  // rifle preso ao tronco, para as mãos acompanharem a arma
- const rf=mkRifle(false);rf.position.set(0.10,1.20,-0.46);g.add(rf);g.updateMatrixWorld(true);by.spine_3.attach(rf);
+ const hold=new THREE.Group();hold.position.set(0.10,1.20,-0.46);g.add(hold);g.updateMatrixWorld(true);by.spine_3.attach(hold);
+ d.hold=hold;d.wi=-1;setSoldierWeapon(d,2);
 }
+// ----- arma que o soldado segura (vista de fora): um modelo por arma, criado uma vez e clonado (geometria compartilhada) -----
+const RGRIP=[0.012,-0.1,0.13],_wgun={};
+function worldGun(i){
+ if(_wgun[i])return _wgun[i];
+ let m,gr=RGRIP;
+ if(i===0){m=mkKnife(false);gr=[0,-0.005,0.03];}
+ else if(i===2)m=mkRifle(false);
+ else if(i===3){m=mkSniper(false);gr=[0.012,-0.1,0.45];}
+ else{const id=i===1?'c1911':NEWMK[i-4];if(!id||!WG[id])return null;m=mkModel(id,false);const g0=WG[id].g[0];gr=[g0[0],g0[1],g0[2]];}
+ const w=new THREE.Group();m.position.set(RGRIP[0]-gr[0],RGRIP[1]-gr[1],RGRIP[2]-gr[2]);w.add(m);
+ return _wgun[i]=w;}
+function setSoldierWeapon(d,i){
+ if(!d||!d.hold)return;i=i|0;if(d.wi===i)return;
+ const t=worldGun(i);if(!t)return;d.wi=i;
+ while(d.hold.children.length)d.hold.remove(d.hold.children[0]);
+ d.hold.add(t.clone());}
+// índice (tabela W) da arma que um bot do modo offline está segurando
+function botWIdx(d){const B=d.B,X=d.X;if(X&&X.w===0)return 0;if(X&&X.w===1)return B.sc||1;return B.pw||B.sc||1;}
 function mkBot(tm){const g=new THREE.Group(),d={g:g,hp:100,dead:false,off:false,t:0,tm:tm,yaw:0,path:[],rp:0,gx:0,gz:0,tgt:null,vis:false,seen:0,react:0,fire:0,think:Math.random()*0.2,blind:0,prog:0,spot:null,site:null,pl2:false,kit:false,strafe:1,sT:0,cover:null,cT:0,cvH:0,last:null,sx:0,sz:0,st:0,ph:0,px:0,pz:0};
  buildSoldier(g,d,tm);
  scene.add(g);dums.push(d);}
 function animBots(dt){if(!(dt>0))return;dums.forEach(function(d){if(!d.lg||d.dead)return;const p=d.g.position,m=Math.hypot(p.x-d.px,p.z-d.pz);d.px=p.x;d.pz=p.z;const sp=m/dt;
- if(sp>12){return;}const k=Math.min(1,sp/3);d.ph+=m*6.2832/(1.5+0.4*Math.min(sp,8));d.fs=(d.fs||0)+m;if(d.fs>2.8&&k>0.6){d.fs=0;const dd=Math.hypot(p.x-P.x,p.z-P.z);if(dd<40)footstep(0.12*(1-dd/40));}const s=Math.sin(d.ph)*0.75*k;d.lg[0].rotation.x=s;d.lg[1].rotation.x=-s;if(d.sk)animSoldier(d,k,sp,dt);});}
+ if(sp>12){return;}const k=Math.min(1,sp/3);d.ph+=m*6.2832/(1.5+0.4*Math.min(sp,8));d.fs=(d.fs||0)+m;if(d.fs>2.8&&k>0.6){d.fs=0;const dd=Math.hypot(p.x-P.x,p.z-P.z);if(dd<40)footstep(0.12*(1-dd/40));}const s=Math.sin(d.ph)*0.75*k;d.lg[0].rotation.x=s;d.lg[1].rotation.x=-s;if(d.sk){if(d.B&&!d.net)setSoldierWeapon(d,botWIdx(d));animSoldier(d,k,sp,dt);}});}
 // ================= IA "EXTREMO" =================
 // Bots com: armas por distância, pulo/deslize para desviar, granadas, formações (espalhar, flanco, emboscada),
 // comunicação de time e APRENDIZADO online (guardado no navegador): estratégias vencedoras, onde você joga,
@@ -1271,7 +1319,7 @@ btn('bd',function(){T.slide=true;});
 btn('bc',function(b){T.crouch=!T.crouch;b.classList.toggle('on',T.crouch);});
 btn('br',function(b){T.run=!T.run;b.classList.toggle('on',T.run);});
 
-let PR=Math.min(window.devicePixelRatio||1,2);const PRmax=PR;
+const PRmax=Math.min(window.devicePixelRatio||1,2);let PR=IS_TCH?Math.min(PRmax,1.5):PRmax;
 function resize(){
   const w=box.clientWidth,h=box.clientHeight;
   R.setPixelRatio(PR);
@@ -1279,6 +1327,15 @@ function resize(){
   cam.aspect=w/h; cam.updateProjectionMatrix();
 }
 window.addEventListener('resize',resize); resize();
+// iOS: a rotação e a barra do Safari mudam o tamanho com atraso
+window.addEventListener('orientationchange',function(){setTimeout(resize,120);setTimeout(resize,500);});
+if(window.visualViewport)window.visualViewport.addEventListener('resize',resize);
+['gesturestart','gesturechange','gestureend'].forEach(function(ev){document.addEventListener(ev,function(e){e.preventDefault();});});
+(function(){var tip=document.getElementById('iostip');if(!tip||!IS_IOS)return;var st=false;try{st=navigator.standalone||matchMedia('(display-mode: standalone)').matches;}catch(e){}
+ var seen=false;try{seen=localStorage.getItem('bt_iostip')==='1';}catch(e){}
+ if(st||seen)return;tip.style.display='block';
+ function hide(){tip.style.display='none';try{localStorage.setItem('bt_iostip','1');}catch(e){}}
+ document.getElementById('iostipok').addEventListener('click',hide);setTimeout(hide,14000);})();
 
 // assistente de mira: puxa a mira para o inimigo visível que estiver perto dela
 const AIM={normal:{cone:0.1,pull:5},strong:{cone:0.16,pull:11}};
@@ -1385,11 +1442,11 @@ function step(dt){
 
 // ===== Etapa 11a: multiplayer (WebSocket) =====
 let ws=null,myId=0,sendT=0,myHp=100,SPI=-1,useSent=false;const peers={};
-let netWant=false;
+let netWant=false,lastMsgT=0;
 function netConnect(){netWant=true;if(ws)return;
  let sock;try{sock=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);}catch(e){setTimeout(function(){if(netWant&&!ws)netConnect();},2000);return;}
- ws=sock;
- sock.onmessage=function(e){const m=JSON.parse(e.data);
+ ws=sock;lastMsgT=performance.now();
+ sock.onmessage=function(e){lastMsgT=performance.now();const m=JSON.parse(e.data);
   if(m.t==='welcome'&&CFG.name)ws.send(JSON.stringify({t:'name',n:CFG.name}));
   if(m.t==='welcome'){for(const k in peers)delete peers[k];myId=m.id;role=m.team;dums.forEach(function(d){scene.remove(d.g);});dums.length=0;tparts.length=0;clearBomb();clearNades();clearFx();SPI=m.sp;netG(m.g);spawnP();P.hp=m.hp;myHp=m.hp;dead=m.hp<=0;msg('Online · você é '+(role==='T'?'Terrorista':'Antiterrorista')+(G.wait?' · aguardando outro jogador':''),4);}
   else if(m.t==='lobby'){LOBBY=m;if(m.p.some(function(x){return x.id===myId;}))role=(m.p.find(function(x){return x.id===myId;})).tm;lobShow();lobDraw();}
@@ -1405,13 +1462,18 @@ function netConnect(){netWant=true;if(ws)return;
   else if(m.t==='respawn'){spawnP();W.forEach(function(w,i){ammo[i]=w.mag||0;res[i]=w.res||0;});dead=false;}};
  sock.onerror=function(){};
  sock.onclose=function(){if(ws===sock)ws=null;if(!netWant)return;msg('Reconectando ao servidor…',3);setTimeout(function(){if(netWant&&!ws)netConnect();},1500);};}
-document.addEventListener('visibilitychange',function(){if(ONLINE&&netWant&&document.visibilityState==='visible'&&(!ws||ws.readyState>1))netConnect();});
+function netRevive(){if(!(ONLINE&&netWant))return;
+ if(!ws||ws.readyState>1){ws=null;netConnect();return;}
+ if(ws.readyState===1&&lastMsgT&&performance.now()-lastMsgT>4000){const s=ws;ws=null;try{s.close();}catch(e){}netConnect();}}   // socket "zumbi" depois de bloquear a tela
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')netRevive();});
+window.addEventListener('pageshow',netRevive);window.addEventListener('online',netRevive);
+setInterval(netRevive,2500);
 function netSnap(list){const seen={};
  list.forEach(function(p){
   if(p.id===myId){if(p.hp<myHp||p.hp<=0)P.hp=p.hp;else if(P.hp>0)P.hp=p.hp;P.arm=p.arm;ME.k=p.k;ME.d=p.d;myHp=p.hp;return;}
   seen[p.id]=1;let d=peers[p.id];
   if(!d){mkBot(p.tm);d=dums[dums.length-1];d.net=true;d.id=p.id;d.tm=p.tm;d.g.position.set(p.x,p.y,p.z);peers[p.id]=d;}
-  d.name=p.n;d.tx=p.x;d.ty=p.y;d.tz=p.z;d.yaw=p.yaw;d.hp=p.hp;d.slide=!!p.sl;
+  d.name=p.n;d.tx=p.x;d.ty=p.y;d.tz=p.z;d.yaw=p.yaw;d.hp=p.hp;d.slide=!!p.sl;if(p.w!==undefined)setSoldierWeapon(d,p.w);
   if(p.hp<=0&&!d.dead){d.dead=true;d.g.rotation.x=-1.45;}else if(p.hp>0&&d.dead){d.dead=false;d.g.rotation.x=0;}});
  for(const id in peers)if(!seen[id]){const d=peers[id];scene.remove(d.g);dums.splice(dums.indexOf(d),1);for(let i=tparts.length-1;i>=0;i--)if(tparts[i].userData.d===d)tparts.splice(i,1);delete peers[id];}}
 
@@ -1526,7 +1588,7 @@ function netEnd(m){const w=m.w,o=role==='T'?'CT':'T';G.ps=m.s[role]|0;G.es=m.s[o
 function netHit(d,part,n){if(ws&&ws.readyState===1)ws.send(JSON.stringify({t:'hit',to:d.id,part:part,w:cur,n:n||1}));}
 function netTick(dt){
  dums.forEach(function(d){if(!d.net||d.tx===undefined)return;const k=Math.min(1,12*dt);d.g.position.x+=(d.tx-d.g.position.x)*k;d.g.position.y+=(d.ty-d.g.position.y)*k;d.g.position.z+=(d.tz-d.g.position.z)*k;d.g.rotation.y=d.yaw;if(!d.dead){d.g.scale.y+=((d.slide?0.62:1)-d.g.scale.y)*Math.min(1,14*dt);d.g.rotation.z+=((d.slide?0.3:0)-d.g.rotation.z)*Math.min(1,12*dt);}});
- sendT-=dt;if(sendT<=0&&ws&&ws.readyState===1){sendT=0.05;ws.send(JSON.stringify({t:'st',x:P.x,y:P.y,z:P.z,yaw:P.yaw}));}}
+ sendT-=dt;if(sendT<=0&&ws&&ws.readyState===1){sendT=0.05;ws.send(JSON.stringify({t:'st',x:P.x,y:P.y,z:P.z,yaw:P.yaw,w:cur}));}}
 let last=performance.now();
 const fpsEl=document.createElement('div');fpsEl.style.cssText='position:fixed;top:4px;right:6px;z-index:50;font:12px monospace;color:#9f9;background:rgba(0,0,0,.5);padding:2px 6px;border-radius:4px;display:none;pointer-events:none';document.body.appendChild(fpsEl);
 let fpsN=0,fpsT=0,fpsCool=0;
